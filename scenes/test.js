@@ -806,6 +806,7 @@ function resetRun() {
   state.deaths = [];
   state.drops = [];
   state.ashes = [];
+  state.embers = [];
   state.flash = null;
   state.reward = null;
   state.ceremony = null;
@@ -863,11 +864,17 @@ function coolStart(info) {
 function usableCards(k) {
   const lv = INFO.tracklist[k === undefined ? state.slot : k];
   const out = [];
-  for (let i = 0; i < CARDS.length; i++) if (lv.test === true || isCardUnlocked(CARDS[i].info.id)) out.push(i);
+  for (let i = 0; i < CARDS.length; i++) if (CARDS[i].info.deckExclude !== true && (lv.test === true || isCardUnlocked(CARDS[i].info.id))) out.push(i);
   return out;
 }
 
 function fullDeck(k) {
+  const lv = INFO.tracklist[k === undefined ? state.slot : k];
+  if (lv.deckForce) {
+    const d = lv.deckForce.map(key => CARDS.findIndex(c => c.key === key));
+    while (d.length < slotCount(k)) d.push(null);
+    return d;
+  }
   const d = [];
   const u = usableCards(k);
   for (let i = 0; i < slotCount(k); i++) d.push(i < u.length ? u[i] : null);
@@ -1360,6 +1367,19 @@ function drawPartner(x, y, alpha, img, scale, flip, flashKey) {
     }
   }
   ctx.globalAlpha = 1;
+}
+
+function drawTalulah(p, cx, feetY) {
+  const A = ANIM_TALULAH;
+  const a = A.actions[p.anim.act];
+  const f = Math.min(a.frames - 1, Math.floor(p.anim.t * A.fps));
+  const img = imgs['tl_' + a.prefix + '_' + String(f).padStart(a.pad, '0')];
+  const k = A.drawH / A.actions.idle.rect[3] * CARDS[p.card].info.scale;
+  const dw = a.rect[2] * k;
+  const dh = a.rect[3] * k;
+  const dx = cx + CFG.talulah.dx - (a.anchor[0] - a.rect[0]) * k;
+  const dy = feetY - (a.anchor[1] - a.rect[1]) * k;
+  ctx.drawImage(img, dx, dy, dw, dh);
 }
 
 function drawBall(b) {
@@ -1900,6 +1920,7 @@ function render() {
     }
     const fk = p.hitT > 0 ? 'ptn_' + card.key : null;
     if (card.info.charge) drawEmerge(img, s, c.x, feetY, emergeRatio(p), fk);
+    else if (card.key === 'talulah') drawTalulah(p, c.x, feetY);
     else drawPartner(c.x, cy, 1, img, card.info.scale, card.info.flip, fk);
   }
 
@@ -1916,6 +1937,13 @@ function render() {
 
   const bs = CFG.bulletSize;
   for (const b of state.bullets) ctx.drawImage(imgs[b.type] || imgs.tap, b.x - bs / 2, b.y - bs / 2, bs, bs);
+  const es = CFG.talulah.emberSize;
+  for (const e of state.embers) {
+    const img = imgs.talulah_ember;
+    const w = es * img.width / img.height;
+    const cy = cellCenter(e.row, 0).y;
+    ctx.drawImage(img, e.x - w / 2, cy - es / 2, w, es);
+  }
   for (const b of state.balls) drawBall(b);
 
   const ms = milkSize();
@@ -2224,7 +2252,7 @@ function testClick(p) {
     if (canPlant(cell)) {
       const ci = cardBySlotId(state.belt[state.beltSel].id);
       const info = CARDS[ci].info;
-      if (info.roll) spawnBall(ci, cell); else state.plants.push({ row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp });
+      if (info.roll) spawnBall(ci, cell); else state.plants.push({ row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
       state.placeTimes.push(state.clock);
       if (state.placeTimes.length === 1) showHint('做的不错！', 3);
       else if (state.placeTimes.length === 2) showHint('别让中二企鹅到达7sRef！', 3);
@@ -2255,7 +2283,7 @@ function testClick(p) {
         state.milkShown = state.milk;
       }
     }
-    state.plants.push({ row: cell.row, col: cell.col, card: state.deck[state.selected], atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp });
+    state.plants.push({ row: cell.row, col: cell.col, card: state.deck[state.selected], atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
     state.placeTimes.push(state.clock);
     if (state.placeTimes.length === 1) showHint('做的不错！', 3);
     else if (state.placeTimes.length === 2) showHint('别让中二企鹅到达7sRef！', 3);
@@ -2296,6 +2324,101 @@ function gateOpen(spec) {
   if (!spec) return true;
   const at = state.placeTimes[spec.plants - 1];
   return at !== undefined && state.clock >= at + spec.delay;
+}
+
+function talulahTarget(p) {
+  const g = CFG.grid;
+  const rx = g.x + p.col * g.cw;
+  const rw = g.cw * 2;
+  const ry = g.y + p.row * g.ch;
+  let best = null;
+  for (const m of state.monsters) {
+    if (m.row !== p.row) continue;
+    const hb = hitBox(m);
+    if (hb.x - hb.w / 2 < rx + rw && hb.x + hb.w / 2 > rx && hb.y - hb.h / 2 < ry + g.ch && hb.y + hb.h / 2 > ry) {
+      if (!best || m.x < best.x) best = m;
+    }
+  }
+  return best;
+}
+
+function spawnEmberWave(p, info) {
+  const sk = info.skill;
+  const over = p.waveN > sk.overWaves;
+  const rows = [];
+  if (over || CFG.rows < sk.rows) {
+    for (let r = 0; r < CFG.rows; r++) rows.push(r);
+  } else {
+    const start = Math.min(Math.max(p.row - 1, 0), CFG.rows - sk.rows);
+    for (let r = start; r < start + sk.rows; r++) rows.push(r);
+  }
+  const wave = { hits: new Set() };
+  const dmg = info.atk * sk.atkMul * sk.skillRate;
+  for (const r of rows) state.embers.push({ row: r, x: sk.spawnX, dmg, wave });
+}
+
+function stepAnim(p, dt) {
+  const A = ANIM_TALULAH;
+  const a = A.actions[p.anim.act];
+  p.anim.t += dt;
+  const dur = a.frames / A.fps;
+  if (p.anim.act === 'idle' || p.anim.act === 'loop') {
+    while (p.anim.t >= dur) p.anim.t -= dur;
+    return;
+  }
+  if (p.anim.t >= dur) {
+    if (p.anim.act === 'start') p.anim = { act: 'idle', t: 0 };
+    else if (p.anim.act === 'attack') {
+      const t = p.skPhase === 'cd' ? talulahTarget(p) : null;
+      p.atkTarget = t;
+      p.anim = t ? { act: 'attack', t: 0 } : { act: 'idle', t: 0 };
+    }
+    else if (p.anim.act === 'begin') p.anim = { act: 'loop', t: 0 };
+    else if (p.anim.act === 'end') { p.anim = { act: 'idle', t: 0 }; p.skPhase = 'cd'; }
+  }
+}
+
+function stepSkill(p, info, dt) {
+  const sk = info.skill;
+  const A = ANIM_TALULAH;
+  if (p.skPhase === 'cd' || p.skPhase === 'end') p.skT -= dt;
+  if (p.skPhase === 'cd' && p.skT <= 0 && (p.anim.act === 'idle' || p.anim.act === 'attack')) {
+    p.skPhase = 'act';
+    p.durT = sk.dur;
+    p.emberT = 0;
+    p.waveN = 0;
+    p.atkTarget = null;
+    p.anim = { act: 'begin', t: 0 };
+  }
+  if (p.skPhase === 'act') {
+    p.durT -= dt;
+    if (p.durT <= 0) {
+      p.skPhase = 'end';
+      p.skT = sk.cd;
+      p.anim = { act: 'end', t: 0 };
+    } else {
+      p.emberT -= dt;
+      while (p.emberT <= 0) {
+        p.waveN++;
+        spawnEmberWave(p, info);
+        p.emberT += (p.waveN + 1 > sk.overWaves) ? sk.overGap : sk.gap;
+      }
+    }
+  }
+  if (p.skPhase === 'cd' && (p.anim.act === 'idle' || p.anim.act === 'attack')) {
+    if (p.anim.act === 'idle') {
+      const t = talulahTarget(p);
+      if (t) { p.atkTarget = t; p.anim = { act: 'attack', t: 0 }; }
+    } else {
+      const hf = A.actions.attack.hitFrame - 1;
+      const f0 = Math.floor(p.anim.t * A.fps);
+      const f1 = Math.floor((p.anim.t + dt) * A.fps);
+      if (f0 < hf && f1 >= hf && p.atkTarget && state.monsters.includes(p.atkTarget)) {
+        hurtBody(p.atkTarget, info.atk * info.atkRate);
+      }
+    }
+  }
+  stepAnim(p, dt);
 }
 
 function updateGame(raw) {
@@ -2488,6 +2611,10 @@ function updateGame(raw) {
       }
     }
   }
+  for (const p of state.plants) {
+    const info = CARDS[p.card].info;
+    if (info.skill) stepSkill(p, info, dt);
+  }
   for (const b of state.bullets) b.x += b.speed * CFG.grid.cw * dt;
   for (let i = state.bullets.length - 1; i >= 0; i--) {
     const b = state.bullets[i];
@@ -2510,6 +2637,37 @@ function updateGame(raw) {
     } else if (b.x > CFG.W + 60) {
       state.bullets.splice(i, 1);
     }
+  }
+
+  const esk = INFO.cards.talulah.skill;
+  for (const e of state.embers) e.x += CFG.grid.cw * esk.speed * dt;
+  for (let i = state.embers.length - 1; i >= 0; i--) {
+    const e = state.embers[i];
+    let direct = null;
+    for (const m of state.monsters) if (armor2Hit(m, e)) { direct = m; break; }
+    if (direct) {
+      const dmg = e.wave.hits.has(direct.uid) ? e.dmg * esk.chip : e.dmg;
+      e.wave.hits.add(direct.uid);
+      direct.a2t = CFG.monster.hitFlash;
+      direct.a2hp = Math.max(0, direct.a2hp - dmg);
+      if (!direct.a2hp) armorDrop(direct, INFO.monsters[direct.type].armor2);
+      state.embers.splice(i, 1);
+      continue;
+    }
+    let trig = false;
+    for (const m of state.monsters) if (bodyHit(m, e)) { trig = true; break; }
+    if (trig) {
+      for (const m of state.monsters) {
+        if (Math.abs(m.x - e.x) <= CFG.grid.cw * esk.radius && Math.abs(m.row - e.row) <= 1) {
+          const dmg = e.wave.hits.has(m.uid) ? e.dmg * esk.chip : e.dmg;
+          e.wave.hits.add(m.uid);
+          hurtArea(m, dmg, false);
+        }
+      }
+      state.embers.splice(i, 1);
+      continue;
+    }
+    if (e.x > CFG.W + 60) state.embers.splice(i, 1);
   }
 
   for (let i = state.balls.length - 1; i >= 0; i--) {

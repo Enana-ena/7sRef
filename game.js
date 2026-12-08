@@ -46,6 +46,7 @@ const CFG = {
   },
   artPad: { 'images/enemies/enm_chunipenguin.png': [58, 0, 101, 36] },
   bulletSize: 64,
+  talulah: { emberImg: 'images/partners/ptn_らん_red.png', emberSize: 96, dx: 40 },
   hitDist: 40,
   bulletSpread: 40,
   footMargin: 12,
@@ -143,6 +144,7 @@ function makeRun(key) {
     deaths: [],
     drops: [],
     ashes: [],
+    embers: [],
     flash: null,
     reward: null,
     ceremony: null,
@@ -182,7 +184,7 @@ function makeRun(key) {
   };
 }
 
-const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), test3: makeRun('test3') };
+const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), test3: makeRun('test3'), test4: makeRun('test4') };
 
 let state = SLOTS.test1;
 
@@ -455,6 +457,14 @@ function loadAllAssets() {
     ...CARDS.map(c => loadImage('ptn_' + c.key, c.info.ptnImg)),
     ...CARDS.filter(c => c.info.effect).map(c => loadImage('eff_' + c.key, c.info.effect.img)),
     ...CARDS.filter(c => c.info.place).map(c => loadImage('plc_' + c.key, c.info.place.img)),
+    ...Object.keys(ANIM_TALULAH.actions).flatMap(k => {
+      const a = ANIM_TALULAH.actions[k];
+      return Array.from({ length: a.frames }, (_, i) => {
+        const n = a.prefix + '_' + String(i).padStart(a.pad, '0');
+        return loadImage('tl_' + n, ANIM_TALULAH.dir + n + '.png');
+      });
+    }),
+    loadImage('talulah_ember', CFG.talulah.emberImg),
   ]).then(() => {
     for (const s of Object.values(SLOTS)) {
       s.milkInterval = randMilkInterval();

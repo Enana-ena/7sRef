@@ -1,6 +1,6 @@
 const SAVE_KEYS = ['clock', 'wave', 'waveGap', 'waveHp', 'spawnQueue', 'spawnT', 'bigWarned', 'banners', 'rowLast', 'rowSecondLast', 'lastSpawn', 'lastMilk', 'milkInterval', 'milkDropped', 'milk', 'milkShown',
   'deck', 'cool', 'plants', 'bullets', 'balls', 'milks', 'effects', 'gmilks', 'bgmAt', 'reward',
-  'belt', 'beltT', 'beltLast', 'beltLayers', 'beltPresetAt', 'beltSel', 'beltScroll', 'deaths', 'ashes', 'placeTimes', 'milkClicked', 'monSeq'];
+  'belt', 'beltT', 'beltLast', 'beltLayers', 'beltPresetAt', 'beltSel', 'beltScroll', 'deaths', 'ashes', 'embers', 'placeTimes', 'milkClicked', 'monSeq'];
 
 const LS_PREFIX = 'apollo7s:save:';
 
@@ -40,6 +40,17 @@ function clearSaves() {
 function snapshotRun(s) {
   const o = { slot: s.slot };
   for (const k of SAVE_KEYS) o[k] = s[k];
+  // atkTarget 只存 uid：对象引用会经 monster.eat 指回伙伴，JSON 成环
+  o.plants = s.plants.map(p => {
+    const rec = {};
+    for (const k of Object.keys(p)) rec[k] = k === 'atkTarget' ? (p.atkTarget ? p.atkTarget.uid : null) : p[k];
+    return rec;
+  });
+  o.embers = s.embers.map(e => {
+    const rec = {};
+    for (const k of Object.keys(e)) rec[k] = k === 'wave' ? { hits: [...e.wave.hits] } : e[k];
+    return rec;
+  });
   o.monsters = s.monsters.map(m => {
     const rec = {};
     for (const k of Object.keys(m)) if (k !== 'eat') rec[k] = m[k];
@@ -62,6 +73,7 @@ function applyRunText(key, text) {
     return false;
   }
   if (!o || !Array.isArray(o.plants) || !Array.isArray(o.monsters) || !o.plants.every(p => CARDS[p.card]) || !o.monsters.every(m => INFO.monsters[m.type] && typeof m.speed === 'number') ||
+    (o.embers !== undefined && (!Array.isArray(o.embers) || !o.embers.every(e => typeof e.row === 'number' && typeof e.x === 'number' && typeof e.dmg === 'number'))) ||
     !Array.isArray(o.deck) || !o.deck.every(ci => ci === null || CARDS[ci])) {
     console.warn('存档数据无效 ' + key);
     return false;
@@ -86,6 +98,8 @@ function applyRunText(key, text) {
     s.reward.arc = null;
   }
   s.monsters = o.monsters.map(m => Object.assign({}, m));
+  if (Array.isArray(o.embers)) s.embers = o.embers.map(e => Object.assign({}, e, { wave: { hits: new Set(e.wave && Array.isArray(e.wave.hits) ? e.wave.hits : []) } }));
+  for (const p of s.plants) if (typeof p.atkTarget === 'number') p.atkTarget = s.monsters.find(m => m.uid === p.atkTarget) || null;
   return true;
 }
 
