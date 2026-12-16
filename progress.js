@@ -57,7 +57,7 @@ function unlockCardsTo(n) {
 
 function netUnlocked() {
   const lv = INFO.tracklist[state.slot];
-  return (progress.net === true || lv.test === true) && !lv.noNet;
+  return !lv.noNet;
 }
 
 function nextAdvId(id) {

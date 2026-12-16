@@ -60,6 +60,7 @@ function snapshotRun(s) {
 }
 
 function writeRun() {
+  if (state.story) { cacheErase(state.slot); return; }
   cacheWrite(state.slot, JSON.stringify(snapshotRun(state), null, 2));
 }
 

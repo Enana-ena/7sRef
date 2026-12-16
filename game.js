@@ -46,7 +46,7 @@ const CFG = {
   },
   artPad: { 'images/enemies/enm_chunipenguin.png': [58, 0, 101, 36] },
   bulletSize: 64,
-  talulah: { emberImg: 'images/partners/ptn_らん_red.png', emberSize: 96, dx: 40 },
+  talulah: { emberImg: 'images/partners/ptn_らん_red.png', emberSize: 96, dx: 40, bars: { w: 160, h: 8, bottom: 2, track: 'rgba(0,0,0,0.55)', hp: '#8cbaff', cd: '#2ec4b6', act: '#ff9f1c', over: '#9b1b1b' } },
   hitDist: 40,
   bulletSpread: 40,
   footMargin: 12,
@@ -67,6 +67,13 @@ const CFG = {
     logoFade: 1, hintText: '-按任意位置继续-', hintFont: 30, hintOutline: 4, hintGap: 24,
   },
   hint: { font: 80, lineH: 1.5, barAlpha: 0.3, textAlpha: 0.7, barColor: '#a0a0a0', textColor: '#ffffff', outline: 8, outlineColor: '#000000', centerY: 0.75 },
+  cut: {
+    typeSpeed: 30, clickCd: 0.2, startDelay: 1, enterDur: 0.5, exitDur: 0.5,
+    charX: 210, charH: 640, charBottom: 1128, hintY: 0.90,
+    bubble: { font: 42, lineH: 1.35, padX: 28, padY: 20, r: 18, maxW: 900, dx: 24, dy: 56, tail: 24,
+      bg: '#ffffff', border: 'rgba(0,0,0,0.25)', borderW: 3, color: '#222222' },
+  },
+  colWarn: { color: 'rgba(255,60,60,0.85)', w: 8 },
   bgBlur: 12,
 };
 CFG.grid.x = CFG.W - CFG.visibleCols * CFG.grid.cw;
@@ -76,7 +83,6 @@ const CARDS_BY_ID = {};
 for (const c of CARDS) CARDS_BY_ID[c.info.id] = c;
 
 const OPTS = [
-  { key: 'fast', label: '快速模式' },
   { key: 'noNatural', label: '关闭自然出怪' },
   { key: 'noCool', label: '无冷却无花费' },
   { key: 'autoCollect', label: '自动收集' },
@@ -123,10 +129,12 @@ function makeRun(key) {
     notice: false,
     clearAsk: false,
     mouse: { x: -200, y: -200 },
+    rmb: false,
     selected: null,
     net: false,
     deck: fullDeck(key),
     deckPhase: null,
+    story: null,
     deckT: 0,
     belt: [],
     beltT: beltStartT(),
@@ -184,7 +192,7 @@ function makeRun(key) {
   };
 }
 
-const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), test3: makeRun('test3'), test4: makeRun('test4') };
+const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), lv15: makeRun('lv15'), lv16: makeRun('lv16'), test3: makeRun('test3'), test4: makeRun('test4') };
 
 let state = SLOTS.test1;
 
@@ -266,7 +274,7 @@ function playMenuBgm() {
 function setMenu(open) {
   state.menuOpen = open;
   if (open) bgm.pause();
-  else if (!state.deckPhase) playBgm();
+  else if (!state.deckPhase && !state.story) playBgm();
 }
 
 function enterRun(key) {
@@ -374,6 +382,9 @@ canvas.addEventListener('contextmenu', e => {
   state.net = false;
 });
 
+canvas.addEventListener('mousedown', e => { if (e.button === 2) state.rmb = true; });
+window.addEventListener('mouseup', e => { if (e.button === 2) state.rmb = false; });
+
 window.addEventListener('keydown', e => {
   if (state.scene !== 'game') return;
   testKey(e);
@@ -430,6 +441,12 @@ function loop(t) {
     requestAnimationFrame(loop);
     return;
   }
+  if (state.story) {
+    if (!(state.menuOpen || state.resumeAsk || state.loading || state.result)) updateStory(raw);
+    render();
+    requestAnimationFrame(loop);
+    return;
+  }
   if (!(state.menuOpen || state.resumeAsk || state.loading || state.result)) updateGame(raw);
   render();
   requestAnimationFrame(loop);
@@ -465,6 +482,7 @@ function loadAllAssets() {
       });
     }),
     loadImage('talulah_ember', CFG.talulah.emberImg),
+    ...Object.keys(INFO.cutscenes).map(k => loadImage('cut_' + k, INFO.cutscenes[k].img)),
   ]).then(() => {
     for (const s of Object.values(SLOTS)) {
       s.milkInterval = randMilkInterval();

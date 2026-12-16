@@ -777,6 +777,7 @@ function uiRects() {
   const rbY = rp.y + 150;
   return {
     menuBtn,
+    fastBtn: { x: menuBtn.x, y: menuBtn.y + menuBtn.h + 16, w: menuBtn.w, h: menuBtn.h },
     panel,
     optRow: i => ({ x: panel.x + 60, y: panel.y + 140 + i * 100, w: panel.w - 120, h: 60 }),
     quitBtn: { x: bx, y: rowY, w: btnW, h: 64 },
@@ -796,6 +797,7 @@ function uiRects() {
 }
 
 function hasRunRecord(s) {
+  if (s.story) return false;
   return s.clock > 0 || s.plants.length > 0 || s.monsters.length > 0 ||
     s.milks.length > 0 || s.effects.length > 0;
 }
@@ -853,6 +855,7 @@ function resetRun() {
   resetGmilks(state);
   state.selected = null;
   state.net = false;
+  state.story = null;
   bgm.currentTime = 0;
   state.bgmAt = 0;
 }
@@ -974,7 +977,38 @@ function needPick() {
   return INFO.tracklist[state.slot].deckSelect !== false && slotCount() < usableCards().length;
 }
 
+const STORY_FLOW = {
+  lv15: [
+    { type: 'delay' },
+    { type: 'cut', cut: 'lv15_intro' },
+    { type: 'wait', hint: '使用<断网>将场上的伙伴移出！', until: () => state.plants.length === 0 },
+    { type: 'cut', cut: 'lv15_clean' },
+  ],
+};
+
+const STORY_SETUP = {
+  lv15() {
+    const ci = CARDS.findIndex(c => c.key === 'dxbear');
+    const cells = [];
+    for (let r = 0; r < CFG.rows; r++) for (let c = 0; c < CFG.plantCols; c++) cells.push({ row: r, col: c });
+    for (let i = 0; i < 3; i++) {
+      const j = i + Math.floor(Math.random() * (cells.length - i));
+      const t = cells[i]; cells[i] = cells[j]; cells[j] = t;
+      const cell = cells[i];
+      const info = CARDS[ci].info;
+      state.plants.push({ row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
+    }
+  },
+};
+
 function beginRun() {
+  const lv = INFO.tracklist[state.slot];
+  if (lv.story) {
+    resetRun();
+    if (STORY_SETUP[state.slot]) STORY_SETUP[state.slot]();
+    startStory(STORY_FLOW[lv.story]);
+    return;
+  }
   if (INFO.tracklist[state.slot].showMonsters === false) {
     playBgm();
     return;
@@ -1161,6 +1195,23 @@ function drawMenuBtn(active) {
   }
 }
 
+function drawFastBtn(active) {
+  const r = uiRects().fastBtn;
+  drawButton(r, '快速');
+  if (!active) {
+    ctx.fillStyle = CFG.cardFace.gray;
+    roundRect(r.x, r.y, r.w, r.h, 16);
+    ctx.fill();
+  }
+  if (state.opts.fast) {
+    ctx.strokeStyle = '#ffe14a';
+    ctx.lineWidth = 3;
+    roundRect(r.x, r.y, r.w, r.h, 16);
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+}
+
 function drawMenuPanel(ui) {
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(0, 0, CFG.W, CFG.H);
@@ -1194,6 +1245,7 @@ function drawMenuPanel(ui) {
     ctx.fillText(vo[i].label, r.x + 56, r.y + 30);
   }
   drawButton(ui.menuBtn, '菜单');
+  drawFastBtn(!state.deckPhase);
   ctx.lineWidth = 1;
   drawButton(ui.quitBtn, '退出');
   drawButton(ui.restartBtn, '重新开始');
@@ -1233,6 +1285,7 @@ function renderDeck() {
 
   const picking = state.deckPhase === 'pick';
   drawMenuBtn(picking);
+  drawFastBtn(picking);
   const off = deckRise();
   ctx.save();
   ctx.translate(0, off);
@@ -1332,8 +1385,13 @@ function rowAllowed(row) {
   return !rows || rows.includes(row);
 }
 
+function colAllowed(col) {
+  const cols = INFO.tracklist[state.slot].cols;
+  return !cols || cols.includes(col);
+}
+
 function canPlant(cell) {
-  return !!cell && cell.col < CFG.plantCols && !plantAt(cell.row, cell.col) && rowAllowed(cell.row);
+  return !!cell && cell.col < CFG.plantCols && colAllowed(cell.col) && !plantAt(cell.row, cell.col) && rowAllowed(cell.row);
 }
 
 function plantSize(img, scale) {
@@ -1382,6 +1440,40 @@ function drawTalulah(p, cx, feetY) {
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
+function drawTalulahBars(p) {
+  const b = CFG.talulah.bars;
+  const info = CARDS[p.card].info;
+  const sk = info.skill;
+  const c = cellCenter(p.row, p.col);
+  const x = c.x - b.w / 2;
+  const bottom = CFG.grid.y + (p.row + 1) * CFG.grid.ch - b.bottom;
+  const actT = sk.dur - p.durT;
+  const t8 = (sk.overWaves - 1) * sk.gap + sk.overGap;
+  let frac, color;
+  if (p.skPhase === 'act' && p.waveN >= sk.overWaves + 1) {
+    frac = 1 - (actT - t8) / (sk.dur - t8);
+    color = b.over;
+  } else if (p.skPhase === 'act') {
+    frac = 1 - actT / t8;
+    color = b.act;
+  } else {
+    frac = 1 - p.skT / sk.cd;
+    color = b.cd;
+  }
+  frac = Math.min(1, Math.max(0, frac));
+  const hpFrac = Math.max(0, p.hp) / info.hp;
+  const bars = [
+    { y: bottom - b.h * 2, frac: hpFrac, color: b.hp },
+    { y: bottom - b.h, frac, color },
+  ];
+  for (const r of bars) {
+    ctx.fillStyle = b.track;
+    ctx.fillRect(x, r.y, b.w, b.h);
+    ctx.fillStyle = r.color;
+    ctx.fillRect(x, r.y, b.w * r.frac, b.h);
+  }
+}
+
 function drawBall(b) {
   const card = CARDS[b.card];
   const img = imgs['ptn_' + card.key];
@@ -1414,6 +1506,28 @@ function hitBox(m) {
   const f = INFO.monsters[m.type].hitbox || 1;
   const h = b.h * f;
   return { x: b.x, y: b.y + b.h / 2 - h / 2, w: b.w * f, h };
+}
+
+function hpInspect(x, y) {
+  for (let i = state.monsters.length - 1; i >= 0; i--) {
+    const m = state.monsters[i];
+    const b = monsterBox(m);
+    if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(y - b.y) <= b.h / 2) {
+      const mi = INFO.monsters[m.type];
+      let body = Math.round(m.hp) + '/' + mi.hp;
+      if (m.a2hp) body = Math.round(m.a2hp) + '/' + INFO.armors[mi.armor2].hp + ' ' + body;
+      const lines = [];
+      if (m.a1hp) lines.push(Math.round(m.a1hp) + '/' + INFO.armors[mi.armor1].hp);
+      lines.push(body);
+      return lines;
+    }
+  }
+  const pi = plantAtPoint(x, y);
+  if (pi >= 0) {
+    const p = state.plants[pi];
+    return [Math.round(p.hp) + '/' + CARDS[p.card].info.hp];
+  }
+  return null;
 }
 
 const slowImgs = {};
@@ -1652,7 +1766,8 @@ function drawFieldBg(camX) {
 }
 
 function drawGrid(g) {
-  const rows = INFO.tracklist[state.slot].rows;
+  const lv = INFO.tracklist[state.slot];
+  const rows = lv.rows;
   ctx.strokeStyle = 'rgba(0,0,0,0.20)';
   ctx.lineWidth = 1;
   for (let r = 0; r <= CFG.rows; r++) {
@@ -1669,6 +1784,11 @@ function drawGrid(g) {
     ctx.moveTo(g.x + c * g.cw, top);
     ctx.lineTo(g.x + c * g.cw, bottom);
     ctx.stroke();
+  }
+  if (lv.cols) {
+    const x = g.x + (Math.max(...lv.cols) + 1) * g.cw;
+    ctx.fillStyle = CFG.colWarn.color;
+    ctx.fillRect(x - CFG.colWarn.w / 2, top, CFG.colWarn.w, bottom - top);
   }
 }
 
@@ -1777,8 +1897,7 @@ function drawBelt() {
   ctx.restore();
 }
 
-function drawTopHud(pick) {
-  if (isConveyor()) drawBelt(); else drawCardHud(pick);
+function drawNetTool() {
   if (!netUnlocked()) return;
   const ns = netRect();
   ctx.fillStyle = 'rgba(70,50,25,0.65)';
@@ -1804,6 +1923,11 @@ function drawTopHud(pick) {
   }
 }
 
+function drawTopHud(pick) {
+  if (isConveyor()) drawBelt(); else drawCardHud(pick);
+  drawNetTool();
+}
+
 function drawBannerText(text, a) {
   ctx.save();
   ctx.globalAlpha = a;
@@ -1819,10 +1943,10 @@ function drawBannerText(text, a) {
   ctx.restore();
 }
 
-function drawHint(text) {
+function drawHint(text, cyRatio) {
   const h = CFG.hint;
   const bh = h.font * h.lineH;
-  const cy = CFG.H * h.centerY;
+  const cy = CFG.H * (cyRatio === undefined ? h.centerY : cyRatio);
   ctx.save();
   ctx.globalAlpha = h.barAlpha;
   ctx.fillStyle = h.barColor;
@@ -1857,7 +1981,7 @@ function render() {
   const held = heldCard();
   if (held) {
     const cell = cellAt(state.mouse.x, state.mouse.y);
-    if (cell && cell.col < CFG.plantCols && rowAllowed(cell.row)) {
+    if (cell && cell.col < CFG.plantCols && rowAllowed(cell.row) && colAllowed(cell.col)) {
       ctx.fillStyle = canPlant(cell) ? 'rgba(80,255,120,0.30)' : 'rgba(255,70,70,0.30)';
       ctx.fillRect(g.x + cell.col * g.cw, g.y + cell.row * g.ch, g.cw, g.ch);
     }
@@ -1925,6 +2049,7 @@ function render() {
   }
 
   for (const m of state.monsters) drawMonster(m);
+  for (const p of state.plants) if (p.skPhase) drawTalulahBars(p);
 
   for (const f of state.drops) drawDrop(f);
   for (const c of state.deaths) drawCorpse(c);
@@ -1989,15 +2114,16 @@ function render() {
     }
   }
 
-  if (state.deckPhase !== 'count' || needPick() || state.deckT >= CFG.deck.milkAt) drawTopHud(false);
+  if (state.story) drawNetTool();
+  else if (state.deckPhase !== 'count' || needPick() || state.deckT >= CFG.deck.milkAt) drawTopHud(false);
 
   if (held) {
     drawPartner(state.mouse.x, state.mouse.y, 0.6, imgs['ptn_' + held.key], held.info.scale, held.info.flip);
   }
 
-  if (!state.menuOpen) {
+  if (!state.menuOpen && !state.story) {
     const nr = netRect();
-    const hi = slotAt(state.mouse.x, state.mouse.y);
+    const hi = isConveyor() ? -1 : slotAt(state.mouse.x, state.mouse.y);
     const bi = beltItemAt(state.mouse.x, state.mouse.y);
     if (hi >= 0) {
       const s = slotRect(hi);
@@ -2022,8 +2148,9 @@ function render() {
 
   const ui = uiRects();
   drawMenuBtn(!state.deckPhase);
+  drawFastBtn(!state.deckPhase);
 
-  if (!state.deckPhase) {
+  if (!state.deckPhase && !state.story) {
     const ln = CFG.levelName;
     const mt = CFG.meter;
     const sc = mt.w / mt.frame[2];
@@ -2081,6 +2208,7 @@ function render() {
     ctx.globalAlpha = 1;
   }
 
+  if (state.story) renderStoryOverlay();
   if (state.menuOpen) drawMenuPanel(ui);
 
   if (state.confirmRestart) drawConfirmPanel(ui);
@@ -2111,6 +2239,10 @@ function render() {
     drawButton(ui.loseBack, '返回');
     drawButton(ui.loseRetry, '重试');
   }
+  if (state.rmb) {
+    const lines = hpInspect(state.mouse.x, state.mouse.y);
+    if (lines) drawTip(state.mouse.x, state.mouse.y + 22, lines);
+  }
   ctx.lineWidth = 1;
 }
 
@@ -2124,8 +2256,11 @@ function testHover() {
     return;
   }
   const ui = uiRects();
-  let ptr = slotAt(state.mouse.x, state.mouse.y) >= 0 || inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, netRect()) || beltItemAt(state.mouse.x, state.mouse.y) >= 0 || milkAt(state.mouse.x, state.mouse.y) >= 0 || rewardHit(state.mouse);
-  if (state.menuOpen) ptr = inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, ui.resumeBtn) || inRect(state.mouse, ui.restartBtn) || inRect(state.mouse, ui.quitBtn) || visibleOpts().some((o, i) => inRect(state.mouse, ui.optRow(i)));
+  const sw = state.story;
+  let ptr = sw
+    ? inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, ui.fastBtn) || (sw.stage === 'wait' && inRect(state.mouse, netRect()))
+    : slotAt(state.mouse.x, state.mouse.y) >= 0 || inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, ui.fastBtn) || inRect(state.mouse, netRect()) || beltItemAt(state.mouse.x, state.mouse.y) >= 0 || milkAt(state.mouse.x, state.mouse.y) >= 0 || rewardHit(state.mouse);
+  if (state.menuOpen) ptr = inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, ui.fastBtn) || inRect(state.mouse, ui.resumeBtn) || inRect(state.mouse, ui.restartBtn) || inRect(state.mouse, ui.quitBtn) || visibleOpts().some((o, i) => inRect(state.mouse, ui.optRow(i)));
   if (state.confirmRestart) ptr = inRect(state.mouse, ui.confirmYes) || inRect(state.mouse, ui.confirmNo);
   if (state.resumeAsk) ptr = inRect(state.mouse, ui.resumeBack) || inRect(state.mouse, ui.resumeRestart) || inRect(state.mouse, ui.resumeGo);
   if (state.result) ptr = inRect(state.mouse, ui.loseBack) || inRect(state.mouse, ui.loseRetry);
@@ -2156,7 +2291,7 @@ function testClick(p) {
     return;
   }
   if (state.ceremony) return;
-  if (!state.menuOpen && !state.resumeAsk && bgm.paused) playBgm();
+  if (!state.menuOpen && !state.resumeAsk && !state.story && bgm.paused) playBgm();
   if (state.resumeAsk) {
     if (inRect(p, ui.resumeBack)) {
       state.scene = 'menu';
@@ -2176,6 +2311,10 @@ function testClick(p) {
   }
   if (inRect(p, ui.menuBtn)) {
     setMenu(!state.menuOpen);
+    return;
+  }
+  if (inRect(p, ui.fastBtn)) {
+    state.opts.fast = !state.opts.fast;
     return;
   }
   if (state.confirmRestart) {
@@ -2217,6 +2356,17 @@ function testClick(p) {
         for (const k of state.milks) if (!k.fly) collectMilk(k);
       }
     }
+    return;
+  }
+  if (state.story) {
+    if (state.net) {
+      const pi = plantAtPoint(p.x, p.y);
+      if (pi >= 0) state.plants.splice(pi, 1);
+      state.net = false;
+      return;
+    }
+    if (state.story.stage === 'wait' && inRect(p, netRect())) { state.net = !state.net; return; }
+    storyClick();
     return;
   }
   if (state.net) {
@@ -2313,7 +2463,7 @@ function testKey(e) {
     else showHint('你需要更多的milk才能召集！', 3);
     return;
   }
-  if (e.key === '`' && netUnlocked()) {
+  if (e.key === '`' && netUnlocked() && (!state.story || state.story.stage === 'wait')) {
     state.net = !state.net;
     state.selected = null;
     state.beltSel = -1;
