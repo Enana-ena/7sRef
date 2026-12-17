@@ -644,17 +644,13 @@ HINT_RULES.lv12 = () => {
 };
 
 function isBigWave(w) {
-  return w % CFG.wave.bigEvery === 0 || w === INFO.tracklist[state.slot].waves;
-}
-
-function bigShown() {
-  return INFO.tracklist[state.slot].bigWave !== false;
+  return w % CFG.wave.bigEvery === 0;
 }
 
 function randWaveGap() {
   const g = CFG.wave;
   if (state.wave === 0) return levelFirstGap(state.slot);
-  return bigShown() && isBigWave(state.wave + 1) ? g.bigGap : g.gapMin + Math.random() * (g.gapMax - g.gapMin);
+  return isBigWave(state.wave + 1) ? g.bigGap : g.gapMin + Math.random() * (g.gapMax - g.gapMin);
 }
 
 function spawnWave() {
@@ -697,7 +693,7 @@ function cutWaveGap(gap) {
 }
 
 function waveCutCheck() {
-  if (bigShown() && isBigWave(state.wave + 1)) {
+  if (isBigWave(state.wave + 1)) {
     if (state.monsters.length === 0 && state.spawnQueue.length === 0) cutWaveGap(CFG.wave.bigCutGap);
     return;
   }
@@ -708,7 +704,7 @@ function waveCutCheck() {
 }
 
 function waveWarnCheck() {
-  if (state.bigWarned || !bigShown() || !isBigWave(state.wave + 1)) return;
+  if (state.bigWarned || !isBigWave(state.wave + 1)) return;
   if (state.waveGap - (state.clock - state.lastSpawn) > CFG.wave.bigWarnGap) return;
   state.bigWarned = true;
   showBanner('一大波敌人正在靠近', CFG.banner.bigHold);
@@ -1440,6 +1436,24 @@ function drawTalulah(p, cx, feetY) {
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
+function drawXiba(p, cx, feetY) {
+  const A = ANIM_XIBA;
+  const info = CARDS[p.card].info;
+  const h = A.drawH * info.scale;
+  const w = h * A.frame[0] / A.frame[1];
+  const x = cx - w / 2 + A.dx;
+  const y = feetY - h + A.dy;
+  if (p.dvPhase === 'weak') {
+    const a = A.actions.loop;
+    const f = Math.floor(p.dvT * A.fps) % a.frames;
+    ctx.drawImage(imgs['xi_' + a.prefix + '_' + String(f).padStart(a.pad, '0')], x, y, w, h);
+  } else {
+    const a = A.actions.attack;
+    const f = Math.min(a.frames - 1, Math.floor(p.dvT * A.fps));
+    ctx.drawImage(imgs['xi_' + a.prefix + '_' + String(f).padStart(a.pad, '0')], x, y, w, h);
+  }
+}
+
 function drawTalulahBars(p) {
   const b = CFG.talulah.bars;
   const info = CARDS[p.card].info;
@@ -2045,6 +2059,7 @@ function render() {
     const fk = p.hitT > 0 ? 'ptn_' + card.key : null;
     if (card.info.charge) drawEmerge(img, s, c.x, feetY, emergeRatio(p), fk);
     else if (card.key === 'talulah') drawTalulah(p, c.x, feetY);
+    else if (card.info.devour && p.dvPhase !== 'normal') drawXiba(p, c.x, feetY);
     else drawPartner(c.x, cy, 1, img, card.info.scale, card.info.flip, fk);
   }
 
@@ -2171,7 +2186,7 @@ function render() {
       const total = INFO.tracklist[state.slot].waves;
       let rank = 0;
       for (let w = total; w >= 1; w--) {
-        if (!bigShown() || !isBigWave(w)) continue;
+        if (!isBigWave(w)) continue;
         const k = w < state.wave ? 1 : w === state.wave ? u : 0;
         drawMeterIcon(imgs['allclear_' + mt.ranks[Math.min(rank++, mt.ranks.length - 1)]], mt.mark, fx + fw * (1 - w / total), cy + mt.mark.dy + (mt.mark.dyDone - mt.mark.dy) * k);
       }
@@ -2402,7 +2417,7 @@ function testClick(p) {
     if (canPlant(cell)) {
       const ci = cardBySlotId(state.belt[state.beltSel].id);
       const info = CARDS[ci].info;
-      if (info.roll) spawnBall(ci, cell); else state.plants.push({ row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
+      if (info.roll) spawnBall(ci, cell); else state.plants.push({ row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, dvPhase: info.devour ? 'normal' : null, dvT: 0, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
       state.placeTimes.push(state.clock);
       if (state.placeTimes.length === 1) showHint('做的不错！', 3);
       else if (state.placeTimes.length === 2) showHint('别让中二企鹅到达7sRef！', 3);
@@ -2433,7 +2448,7 @@ function testClick(p) {
         state.milkShown = state.milk;
       }
     }
-    state.plants.push({ row: cell.row, col: cell.col, card: state.deck[state.selected], atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
+    state.plants.push({ row: cell.row, col: cell.col, card: state.deck[state.selected], atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, dvPhase: info.devour ? 'normal' : null, dvT: 0, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
     state.placeTimes.push(state.clock);
     if (state.placeTimes.length === 1) showHint('做的不错！', 3);
     else if (state.placeTimes.length === 2) showHint('别让中二企鹅到达7sRef！', 3);
@@ -2569,6 +2584,62 @@ function stepSkill(p, info, dt) {
     }
   }
   stepAnim(p, dt);
+}
+
+function canDevour(m) {
+  return INFO.monsters[m.type].devourImmune !== true;
+}
+
+function devourRange(p) {
+  const g = CFG.grid;
+  const out = [];
+  for (const m of state.monsters) {
+    if (m.hp < monThreshold(m)) continue;
+    const b = hitBox(m);
+    const col = Math.floor((b.x - g.x) / g.cw);
+    const row = Math.floor((b.y - g.y) / g.ch);
+    if (row === p.row && (col === p.col || col === p.col + 1)) out.push(m);
+  }
+  out.sort((a, b) => a.x - b.x);
+  return out;
+}
+
+function devourEat(m) {
+  state.monsters = state.monsters.filter(x => x !== m);
+}
+
+function stepDevour(p, info, dt) {
+  const A = ANIM_XIBA;
+  const dv = info.devour;
+  if (p.dvPhase === 'attack') {
+    p.dvT += dt;
+    if (p.dvT < A.actions.attack.frames / A.fps) return;
+    const t = p.atkTarget;
+    const alive = t && state.monsters.includes(t) && t.hp >= monThreshold(t);
+    if (alive) {
+      if (canDevour(t)) { devourEat(t); p.dvPhase = 'weak'; }
+      else { hurtArea(t, dv.damage); p.dvPhase = 'normal'; }
+    } else {
+      const list = devourRange(p);
+      const dev = list.find(canDevour);
+      if (dev) { devourEat(dev); p.dvPhase = 'weak'; }
+      else if (list.length) { hurtArea(list[0], dv.damage); p.dvPhase = 'normal'; }
+      else { p.dvPhase = 'normal'; }
+    }
+    p.dvT = 0;
+    p.atkTarget = null;
+    return;
+  }
+  if (p.dvPhase === 'weak') {
+    p.dvT += dt;
+    if (p.dvT >= dv.weak) { p.dvPhase = 'normal'; p.dvT = 0; }
+    return;
+  }
+  const list = devourRange(p);
+  if (!list.length) return;
+  p.atkTarget = list.find(canDevour) || list[0];
+  p.dvPhase = 'attack';
+  p.dvT = 0;
 }
 
 function updateGame(raw) {
@@ -2764,6 +2835,7 @@ function updateGame(raw) {
   for (const p of state.plants) {
     const info = CARDS[p.card].info;
     if (info.skill) stepSkill(p, info, dt);
+    else if (info.devour) stepDevour(p, info, dt);
   }
   for (const b of state.bullets) b.x += b.speed * CFG.grid.cw * dt;
   for (let i = state.bullets.length - 1; i >= 0; i--) {

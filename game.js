@@ -192,7 +192,7 @@ function makeRun(key) {
   };
 }
 
-const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), lv15: makeRun('lv15'), lv16: makeRun('lv16'), test3: makeRun('test3'), test4: makeRun('test4') };
+const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), lv15: makeRun('lv15'), lv16: makeRun('lv16'), lv17: makeRun('lv17'), test3: makeRun('test3'), test4: makeRun('test4') };
 
 let state = SLOTS.test1;
 
@@ -479,6 +479,13 @@ function loadAllAssets() {
       return Array.from({ length: a.frames }, (_, i) => {
         const n = a.prefix + '_' + String(i).padStart(a.pad, '0');
         return loadImage('tl_' + n, ANIM_TALULAH.dir + n + '.png');
+      });
+    }),
+    ...Object.keys(ANIM_XIBA.actions).flatMap(k => {
+      const a = ANIM_XIBA.actions[k];
+      return Array.from({ length: a.frames }, (_, i) => {
+        const n = a.prefix + '_' + String(i).padStart(a.pad, '0');
+        return loadImage('xi_' + n, ANIM_XIBA.dir + n + '.png');
       });
     }),
     loadImage('talulah_ember', CFG.talulah.emberImg),

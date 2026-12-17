@@ -1,6 +1,6 @@
 const ANIM_TALULAH = {
   fps: 30, baseCanvas: 500, drawH: 458.13,
-  dir: 'images/Talulah/anim/',
+  dir: 'images/anim/Talulah/',
   actions: {
     start: { prefix: 'Start', pad: 2, frames: 31, rect: [0, 0, 500, 500], anchor: [280, 400] },
     idle: { prefix: 'Idle', pad: 3, frames: 145, rect: [0, 0, 500, 500], anchor: [280, 400] },
