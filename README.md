@@ -6,4 +6,6 @@
 
 **https://enana-ena.github.io/7sRef/**
 
+由于可能加载较久，不推荐该方式游玩。
+
 > 所有代码由AI生成。
