@@ -1,3 +1,6 @@
+let menuSettingsOpen = false;
+let volDrag = false;
+
 function levelKeyById(id) {
   for (const k of Object.keys(INFO.tracklist)) if (INFO.tracklist[k].id === id) return k;
   return null;
@@ -12,52 +15,119 @@ function menuRects() {
   const panel = { x: (CFG.W - 640) / 2, y: (CFG.H - 530) / 2, w: 640, h: 530 };
   const notice = { x: (CFG.W - 640) / 2, y: (CFG.H - 260) / 2, w: 640, h: 260 };
   const mb = CFG.menu;
-  const ex = { x: CFG.W - mb.btnPad - mb.btnW, y: mb.btnY, w: mb.btnW, h: mb.btnH };
-  const im = { x: ex.x - mb.btnGap - mb.btnW, y: mb.btnY, w: mb.btnW, h: mb.btnH };
-  const cb = { x: CFG.W - mb.btnPad - mb.btnW, y: CFG.H - mb.btnPad - mb.btnH, w: mb.btnW, h: mb.btnH };
+  const settings = { x: CFG.W - mb.btnPad - mb.btnW, y: mb.btnY, w: mb.btnW, h: mb.btnH };
+  const noticeBtn = { x: mb.btnPad, y: mb.btnY, w: mb.btnW, h: mb.btnH };
+  const sp = { x: (CFG.W - 760) / 2, y: (CFG.H - 640) / 2, w: 760, h: 640 };
+  const tr = { x: sp.x + 70, y: sp.y + 96, w: 400, h: 16 };
+  const kr = 20;
+  const bw = mb.btnW, bh = mb.btnH, gap = mb.btnGap;
+  const bx = sp.x + (sp.w - (bw * 3 + gap * 2)) / 2;
+  const by = sp.y + 380;
   return {
     panel,
     notice,
+    settingsBtn: settings,
+    noticeBtn,
     start: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 120, w: 320, h: 64 },
     testList: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 230, w: 320, h: 64 },
     back: { x: notice.x + (notice.w - 320) / 2, y: notice.y + 150, w: 320, h: 64 },
     askYes: { x: notice.x + 60, y: notice.y + 150, w: 240, h: 64 },
     askNo: { x: notice.x + 340, y: notice.y + 150, w: 240, h: 64 },
-    importBtn: im,
-    exportBtn: ex,
-    clearBtn: cb,
+    settingsPanel: sp,
+    volTrack: tr,
+    volKnobR: kr,
+    volHit: { x: tr.x - kr, y: tr.y + tr.h / 2 - 30, w: tr.w + kr * 2, h: 60 },
+    volLabel: { x: tr.x + tr.w + 40, y: tr.y + tr.h / 2 },
+    settingOpt: i => ({ x: sp.x + 70, y: sp.y + 170 + i * 90, w: sp.w - 140, h: 60 }),
+    importBtn: { x: bx, y: by, w: bw, h: bh },
+    exportBtn: { x: bx + bw + gap, y: by, w: bw, h: bh },
+    clearBtn: { x: bx + (bw + gap) * 2, y: by, w: bw, h: bh },
+    settingsBack: { x: sp.x + (sp.w - 320) / 2, y: sp.y + 520, w: 320, h: 64 },
   };
 }
 
+function volumeAtX(x) {
+  const tr = menuRects().volTrack;
+  return Math.max(0, Math.min(100, Math.round((x - tr.x) / tr.w * 100)));
+}
+
+function setVolumeAt(x) {
+  setVolume(volumeAtX(x));
+}
+
+function menuVolDown(p) {
+  if (state.scene !== 'menu' || !menuSettingsOpen || state.clearAsk) return;
+  if (!inRect(p, menuRects().volHit)) return;
+  volDrag = true;
+  setVolumeAt(p.x);
+}
+
+function menuVolMove(p) {
+  if (!volDrag || !menuSettingsOpen || state.clearAsk) return;
+  setVolumeAt(p.x);
+}
+
+function menuVolUp() {
+  volDrag = false;
+}
+
 function menuHover() {
+  if (typeof noticeOverlayOpen === 'function' && noticeOverlayOpen()) {
+    canvas.style.cursor = 'default';
+    return;
+  }
   const m = menuRects();
-  const ptr = inRect(state.mouse, m.importBtn) || inRect(state.mouse, m.exportBtn) || inRect(state.mouse, m.clearBtn) ||
-    (state.clearAsk ? inRect(state.mouse, m.askYes) || inRect(state.mouse, m.askNo)
-      : state.notice ? inRect(state.mouse, m.back)
-        : inRect(state.mouse, m.start) || inRect(state.mouse, m.testList));
+  let ptr;
+  if (menuSettingsOpen) {
+    if (state.clearAsk) ptr = inRect(state.mouse, m.askYes) || inRect(state.mouse, m.askNo);
+    else ptr = inRect(state.mouse, m.volHit) || GLOBAL_OPT_KEYS.some((k, i) => inRect(state.mouse, m.settingOpt(i))) ||
+      inRect(state.mouse, m.importBtn) || inRect(state.mouse, m.exportBtn) || inRect(state.mouse, m.clearBtn) || inRect(state.mouse, m.settingsBack);
+  } else if (state.notice) {
+    ptr = inRect(state.mouse, m.back);
+  } else {
+    ptr = inRect(state.mouse, m.settingsBtn) || inRect(state.mouse, m.noticeBtn) || inRect(state.mouse, m.start) || inRect(state.mouse, m.testList);
+  }
   canvas.style.cursor = ptr ? 'pointer' : 'default';
 }
 
 function menuClick(p) {
+  if (typeof noticeOverlayOpen === 'function' && noticeOverlayOpen()) return;
   const m = menuRects();
-  if (inRect(p, m.importBtn)) {
-    importRuns();
-    return;
-  }
-  if (inRect(p, m.exportBtn)) {
-    exportRuns();
-    return;
-  }
-  if (inRect(p, m.clearBtn)) {
-    state.clearAsk = true;
-    return;
-  }
-  if (state.clearAsk) {
-    if (inRect(p, m.askYes)) {
-      clearSaves();
-      state.clearAsk = false;
-    } else if (inRect(p, m.askNo)) {
-      state.clearAsk = false;
+  if (menuSettingsOpen) {
+    if (state.clearAsk) {
+      if (inRect(p, m.askYes)) {
+        clearSaves();
+        state.clearAsk = false;
+      } else if (inRect(p, m.askNo)) {
+        state.clearAsk = false;
+      }
+      return;
+    }
+    if (inRect(p, m.volHit)) {
+      setVolumeAt(p.x);
+      return;
+    }
+    for (let i = 0; i < GLOBAL_OPT_KEYS.length; i++) {
+      if (inRect(p, m.settingOpt(i))) {
+        toggleOpt(GLOBAL_OPT_KEYS[i]);
+        return;
+      }
+    }
+    if (inRect(p, m.importBtn)) {
+      importRuns();
+      return;
+    }
+    if (inRect(p, m.exportBtn)) {
+      exportRuns();
+      return;
+    }
+    if (inRect(p, m.clearBtn)) {
+      state.clearAsk = true;
+      return;
+    }
+    if (inRect(p, m.settingsBack)) {
+      menuSettingsOpen = false;
+      return;
     }
     return;
   }
@@ -65,10 +135,84 @@ function menuClick(p) {
     if (inRect(p, m.back)) state.notice = false;
     return;
   }
+  if (inRect(p, m.settingsBtn)) {
+    menuSettingsOpen = true;
+    return;
+  }
+  if (inRect(p, m.noticeBtn)) {
+    openNotice();
+    return;
+  }
   if (inRect(p, m.start)) {
     const k = advKey();
-    if (k) enterRun(k); else state.notice = true;
-  } else if (inRect(p, m.testList)) state.scene = 'testlist';
+    if (k) transPlay(() => enterRun(k)); else state.notice = true;
+  } else if (inRect(p, m.testList)) openTestList();
+}
+
+function drawSettingsPanel(m) {
+  const sp = m.settingsPanel;
+  ctx.fillStyle = 'rgba(70,50,25,1)';
+  roundRect(sp.x, sp.y, sp.w, sp.h, 24);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.stroke();
+  const tr = m.volTrack;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  roundRect(tr.x, tr.y, tr.w, tr.h, tr.h / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  const kx = tr.x + tr.w * SETTINGS.volume / 100;
+  const ky = tr.y + tr.h / 2;
+  ctx.beginPath();
+  ctx.arc(kx, ky, m.volKnobR, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffe14d';
+  ctx.fill();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 36px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('音量：' + SETTINGS.volume + '%', m.volLabel.x, m.volLabel.y);
+  for (let i = 0; i < GLOBAL_OPT_KEYS.length; i++) {
+    const key = GLOBAL_OPT_KEYS[i];
+    const r = m.settingOpt(i);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(r.x, r.y + 10, 40, 40);
+    if (optOn(key)) {
+      ctx.beginPath();
+      ctx.moveTo(r.x + 8, r.y + 30);
+      ctx.lineTo(r.x + 17, r.y + 40);
+      ctx.lineTo(r.x + 32, r.y + 20);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 36px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(OPTS.find(o => o.key === key).label, r.x + 56, r.y + 30);
+  }
+  ctx.lineWidth = 1;
+  drawButton(m.importBtn, '导入');
+  drawButton(m.exportBtn, '导出');
+  drawButton(m.clearBtn, '清除缓存');
+  drawButton(m.settingsBack, '返回');
+}
+
+function drawClearAsk(m) {
+  drawPanel(m.notice);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 44px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('确定要清除全部存档吗？', m.notice.x + m.notice.w / 2, m.notice.y + 80);
+  drawButton(m.askYes, '确定');
+  drawButton(m.askNo, '返回');
 }
 
 function renderMenu() {
@@ -76,18 +220,8 @@ function renderMenu() {
   ctx.drawImage(imgs.bg, 0, 0, CFG.W, CFG.H);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  drawButton(m.importBtn, '导入');
-  drawButton(m.exportBtn, '导出');
-  drawButton(m.clearBtn, '清除缓存');
-  if (state.clearAsk) {
-    drawPanel(m.notice);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 44px sans-serif';
-    ctx.fillText('确定要清除全部存档吗？', m.notice.x + m.notice.w / 2, m.notice.y + 80);
-    drawButton(m.askYes, '确定');
-    drawButton(m.askNo, '返回');
-    return;
-  }
+  drawButton(m.settingsBtn, '设置');
+  drawButton(m.noticeBtn, '公告');
   if (state.notice) {
     drawPanel(m.notice);
     ctx.fillStyle = '#fff';
@@ -102,4 +236,10 @@ function renderMenu() {
   ctx.fillText('主菜单', m.panel.x + m.panel.w / 2, m.panel.y + 60);
   drawButton(m.start, '开始游戏');
   drawButton(m.testList, '测试关卡');
+  if (menuSettingsOpen) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.fillRect(0, 0, CFG.W, CFG.H);
+    drawSettingsPanel(m);
+    if (state.clearAsk) drawClearAsk(m);
+  }
 }

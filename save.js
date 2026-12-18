@@ -1,6 +1,6 @@
 const SAVE_KEYS = ['clock', 'wave', 'waveGap', 'waveHp', 'spawnQueue', 'spawnT', 'bigWarned', 'banners', 'rowLast', 'rowSecondLast', 'lastSpawn', 'lastMilk', 'milkInterval', 'milkDropped', 'milk', 'milkShown',
   'deck', 'cool', 'plants', 'bullets', 'balls', 'milks', 'effects', 'gmilks', 'bgmAt', 'reward',
-  'belt', 'beltT', 'beltLast', 'beltLayers', 'beltPresetAt', 'beltSel', 'beltScroll', 'deaths', 'ashes', 'embers', 'placeTimes', 'milkClicked', 'monSeq'];
+  'belt', 'beltT', 'beltLast', 'beltLayers', 'beltPresetAt', 'beltSel', 'beltScroll', 'deaths', 'ashes', 'embers', 'placeTimes', 'milkClicked', 'monSeq', 'debugWinUsed'];
 
 const LS_PREFIX = 'apollo7s:save:';
 
@@ -27,6 +27,41 @@ function cacheErase(key) {
   } catch (e) {
     console.warn('浏览器缓存清除失败 ' + key, e);
   }
+}
+
+const SETTINGS_KEY = 'apollo7s:settings';
+
+function readSettings() {
+  let o = null;
+  try {
+    o = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  } catch (e) {
+    console.warn('全局设置读取失败', e);
+  }
+  if (!o || typeof o !== 'object') o = {};
+  return {
+    autoCollect: o.autoCollect === true,
+    debugMode: o.debugMode === true,
+    volume: typeof o.volume === 'number' && isFinite(o.volume) ? Math.max(0, Math.min(100, Math.round(o.volume))) : 100,
+  };
+}
+
+const SETTINGS = readSettings();
+
+function writeSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS));
+  } catch (e) {
+    console.warn('全局设置写入失败', e);
+  }
+}
+
+function setVolume(v) {
+  const n = Math.max(0, Math.min(100, Math.round(v)));
+  if (SETTINGS.volume === n) return;
+  SETTINGS.volume = n;
+  writeSettings();
+  applyVolume();
 }
 
 function clearSaves() {

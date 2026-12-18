@@ -43,6 +43,7 @@ const CFG = {
       btn: { w: 320, h: 64, dy: 680 },
       advTop: '有新的旅行伙伴加入了哟~', advBtn: '下一关', testBtn: '返回',
     },
+    note: { img: 'images/others/Note.png', w: 1100, cy: 520, font: 64, color: '#000000', btnY: 930, fadeOut: 0.2, blackIn: 1, fadeIn: 1 },
   },
   artPad: { 'images/enemies/enm_chunipenguin.png': [58, 0, 101, 36] },
   bulletSize: 64,
@@ -66,6 +67,7 @@ const CFG = {
     loadText: '正在加载...', loadFont: 40,
     logoFade: 1, hintText: '-按任意位置继续-', hintFont: 30, hintOutline: 4, hintGap: 24,
   },
+  trans: { src: 'images/anim/PRiSM-gb.webm', coverAt: 0.75, dur: 2.5 },
   hint: { font: 80, lineH: 1.5, barAlpha: 0.3, textAlpha: 0.7, barColor: '#a0a0a0', textColor: '#ffffff', outline: 8, outlineColor: '#000000', centerY: 0.75 },
   cut: {
     typeSpeed: 30, clickCd: 0.2, startDelay: 1, enterDur: 0.5, exitDur: 0.5,
@@ -86,7 +88,23 @@ const OPTS = [
   { key: 'noNatural', label: '关闭自然出怪' },
   { key: 'noCool', label: '无冷却无花费' },
   { key: 'autoCollect', label: '自动收集' },
+  { key: 'debugMode', label: '调试模式' },
 ];
+
+const GLOBAL_OPT_KEYS = ['autoCollect', 'debugMode'];
+
+function optOn(key) {
+  return GLOBAL_OPT_KEYS.includes(key) ? SETTINGS[key] === true : state.opts[key] === true;
+}
+
+function toggleOpt(key) {
+  if (GLOBAL_OPT_KEYS.includes(key)) {
+    SETTINGS[key] = !SETTINGS[key];
+    writeSettings();
+  } else {
+    state.opts[key] = !state.opts[key];
+  }
+}
 
 function visibleOpts() {
   const lv = INFO.tracklist[state.slot];
@@ -164,7 +182,7 @@ function makeRun(key) {
     milk: levelStartMilk(key),
     milkShown: levelStartMilk(key),
     cool: deckCool(fullDeck(key)),
-    opts: { fast: false, noNatural: false, noCool: false, autoCollect: false },
+    opts: { fast: false, noNatural: false, noCool: false },
     menuOpen: false,
     confirmRestart: false,
     resumeAsk: false,
@@ -189,10 +207,12 @@ function makeRun(key) {
     placeTimes: [],
     milkClicked: false,
     bgmAt: 0,
+    debugBuf: '',
+    debugWinUsed: false,
   };
 }
 
-const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), lv15: makeRun('lv15'), lv16: makeRun('lv16'), lv17: makeRun('lv17'), test3: makeRun('test3'), test4: makeRun('test4') };
+const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), lv15: makeRun('lv15'), lv16: makeRun('lv16'), lv17: makeRun('lv17'), lv18: makeRun('lv18'), lv19: makeRun('lv19'), lv110: makeRun('lv110'), test3: makeRun('test3'), test4: makeRun('test4') };
 
 let state = SLOTS.test1;
 
@@ -205,6 +225,7 @@ function musicFor(src) {
   a.preload = 'auto';
   a.loop = true;
   a.src = src;
+  a.volume = SETTINGS.volume / 100;
   MUSIC[src] = a;
   return a;
 }
@@ -227,6 +248,13 @@ const menuBgm = musicFor(CFG.splash.enter);
 
 const titleBgm = musicFor(CFG.splash.title);
 titleBgm.loop = false;
+
+function applyVolume() {
+  const v = SETTINGS.volume / 100;
+  for (const a of Object.values(MUSIC)) a.volume = v;
+  winMusic.volume = v;
+  endBgm.volume = v;
+}
 
 function playBgm() {
   const p = bgm.play();
@@ -258,6 +286,7 @@ function stopPickMusic() {
 }
 
 for (const src of [INFO.bgm, ...Object.values(INFO.tracklist).map(l => l.bgm), CFG.pickMusic.src, CFG.splash.title, CFG.splash.enter]) musicFor(src);
+applyVolume();
 
 let pendingMusic = null;
 
@@ -286,6 +315,8 @@ function enterRun(key) {
   state = slot;
   slot.mouse = mouse;
   slot.scene = 'game';
+  slot.debugBuf = '';
+  slot.debugWinUsed = false;
   if (INFO.tracklist[key].test !== true) { slot.opts.noNatural = false; slot.opts.noCool = false; }
   slot.ceremony = null;
   slot.loading = true;
@@ -365,11 +396,18 @@ function drawTip(cx, top, lines) {
 
 canvas.addEventListener('mousemove', e => {
   state.mouse = toLocal(e);
+  if (state.scene === 'menu') menuVolMove(state.mouse);
+  else if (state.scene === 'game') testVolMove(state.mouse);
   if (state.scene === 'splash') splashHover(); else if (state.scene === 'menu') menuHover(); else if (state.scene === 'testlist') listHover(); else if (state.scene === 'reward') rewardHover(); else testHover();
 });
 
 canvas.addEventListener('click', e => {
-  if (pendingMusic) { const a = pendingMusic; pendingMusic = null; if (a.paused) playMusic(a); }
+  if (pendingMusic) {
+    const a = pendingMusic;
+    pendingMusic = null;
+    if (a.paused && (a !== titleBgm || splash.phase === 1)) playMusic(a);
+  }
+  if (trans) return;
   const p = toLocal(e);
   if (state.scene === 'splash') splashClick(); else if (state.scene === 'menu') menuClick(p); else if (state.scene === 'testlist') listClick(p); else if (state.scene === 'reward') rewardClick(p); else testClick(p);
 });
@@ -382,11 +420,25 @@ canvas.addEventListener('contextmenu', e => {
   state.net = false;
 });
 
-canvas.addEventListener('mousedown', e => { if (e.button === 2) state.rmb = true; });
-window.addEventListener('mouseup', e => { if (e.button === 2) state.rmb = false; });
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 2) state.rmb = true;
+  if (e.button === 0) {
+    const p = toLocal(e);
+    if (state.scene === 'menu') menuVolDown(p);
+    else if (state.scene === 'game') testVolDown(p);
+  }
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 2) state.rmb = false;
+  if (e.button === 0) {
+    menuVolUp();
+    testVolUp();
+  }
+});
 
 window.addEventListener('keydown', e => {
   if (state.scene !== 'game') return;
+  if (trans) return;
   testKey(e);
 });
 
@@ -414,41 +466,51 @@ function loop(t) {
   const raw = Math.min(50, t - prev) / 1000;
   const real = (t - prev) / 1000;
   prev = t;
+  transUpdate(real);
+  const tf = !!(trans && trans.fired);
   if (state.scene === 'splash') {
     splashUpdate(real);
     renderSplash();
+    drawTrans();
     requestAnimationFrame(loop);
     return;
   }
   if (state.scene === 'menu') {
     renderMenu();
+    drawTrans();
     requestAnimationFrame(loop);
     return;
   }
   if (state.scene === 'testlist') {
     renderTestList();
+    drawTrans();
     requestAnimationFrame(loop);
     return;
   }
   if (state.scene === 'reward') {
+    rewardPage.t += raw;
     renderReward();
+    drawTrans();
     requestAnimationFrame(loop);
     return;
   }
   if (state.deckPhase) {
-    updateDeck(raw);
+    if (!tf) updateDeck(raw);
     render();
+    drawTrans();
     requestAnimationFrame(loop);
     return;
   }
   if (state.story) {
-    if (!(state.menuOpen || state.resumeAsk || state.loading || state.result)) updateStory(raw);
+    if (!tf && !(state.menuOpen || state.resumeAsk || state.loading || state.result)) updateStory(raw);
     render();
+    drawTrans();
     requestAnimationFrame(loop);
     return;
   }
-  if (!(state.menuOpen || state.resumeAsk || state.loading || state.result)) updateGame(raw);
+  if (!(tf || state.menuOpen || state.resumeAsk || state.loading || state.result)) updateGame(raw);
   render();
+  drawTrans();
   requestAnimationFrame(loop);
 }
 
@@ -470,6 +532,8 @@ function loadAllAssets() {
     ...Object.keys(INFO.monsters).map(k => loadImage('enm_' + k, INFO.monsters[k].img)),
     ...Object.keys(INFO.armors).map(k => loadImage('arm_' + k, INFO.armors[k].img)),
     ...Object.keys(INFO.rewards).map(k => loadImage('rew_' + k, INFO.rewards[k].img)),
+    loadImage('note_img', CFG.reward.note.img),
+    ...Object.keys(INFO.rewards).filter(k => INFO.rewards[k].note).map(k => loadImage('notebg_' + k, INFO.rewards[k].note.bg)),
     ...CARDS.map(c => loadImage('card_' + c.key, c.info.cardImg)),
     ...CARDS.map(c => loadImage('ptn_' + c.key, c.info.ptnImg)),
     ...CARDS.filter(c => c.info.effect).map(c => loadImage('eff_' + c.key, c.info.effect.img)),
@@ -502,6 +566,8 @@ Promise.all([
   loadImage('splash_bg', CFG.splash.bg),
   loadImage('splash_logo', CFG.splash.logo),
 ]).then(() => {
+  transInit();
+  splashInit();
   state.scene = 'splash';
   titleBgm.currentTime = 0;
   playMusic(titleBgm);

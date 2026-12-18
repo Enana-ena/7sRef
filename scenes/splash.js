@@ -1,9 +1,13 @@
-let splash = { phase: 1, t: 0, loaded: false, logoT: 0, clicked: false, ready: false };
+let splash = { phase: 1, t: 0, loaded: false, logoT: 0, clicked: false, ready: false, playing: false };
+
+function splashInit() {
+  titleBgm.addEventListener('playing', () => { splash.playing = true; }, { once: true });
+}
 
 function splashUpdate(real) {
   splash.t += real;
   if (splash.phase === 1) {
-    if (!splash.ready && splash.clicked && !titleBgm.paused) splash.ready = true;
+    if (!splash.ready && splash.clicked && splash.playing) splash.ready = true;
     return;
   }
   if (splash.loaded) splash.logoT += real;
@@ -68,5 +72,5 @@ function splashClick() {
     return;
   }
   if (!splash.loaded) return;
-  state.scene = 'menu';
+  transPlay(() => { state.scene = 'menu'; });
 }

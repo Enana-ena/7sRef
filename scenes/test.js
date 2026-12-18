@@ -25,7 +25,7 @@ function spawnMilk() {
   };
   state.milks.push(k);
   state.milkDropped++;
-  if (state.opts.autoCollect) collectMilk(k);
+  if (SETTINGS.autoCollect) collectMilk(k);
 }
 
 function collectMilk(k) {
@@ -60,7 +60,7 @@ function produceMilk(p) {
     arc: { sx, sy, tx, ty: feetY - ms.h / 2, t: 0, dur: a.dur, h: a.h },
   };
   state.milks.push(k);
-  if (state.opts.autoCollect) collectMilk(k);
+  if (SETTINGS.autoCollect) collectMilk(k);
 }
 
 function arcPoint(a, u) {
@@ -94,7 +94,7 @@ function rewardSize(key) {
 
 function rewardKey() {
   const lv = INFO.tracklist[state.slot];
-  if (lv.firstReward && !isCleared(state.slot)) return lv.firstReward;
+  if (lv.firstReward && (!isCleared(state.slot) || INFO.rewards[lv.firstReward].always === true)) return lv.firstReward;
   return CFG.reward.defaultKey;
 }
 
@@ -492,14 +492,41 @@ function spawnMonster(row, key, wave, dest) {
     }
   }
   const mi = INFO.monsters[key];
-  const m = { uid: ++state.monSeq, row, x: CFG.W + 60, hp: mi.hp, bleedT: 0, hitT: 0, a1t: 0, a2t: 0, type: key, wave, speed: randRange(mi.speedMin, mi.speedMax) };
+  const m = { uid: ++state.monSeq, row, x: cellCenter(0, 9).x + randRange(0.2, 0.5) * CFG.grid.cw, hp: mi.hp, bleedT: 0, hitT: 0, a1t: 0, a2t: 0, type: key, wave, speed: randRange(mi.speedMin, mi.speedMax) };
   initArmor(m);
   (dest || state.monsters).push(m);
   return m;
 }
 
 function manualSpawn() {
-  spawnMonster(pickRow(), INFO.tracklist[state.slot].spawnTable[0], 0);
+  const lv = INFO.tracklist[state.slot];
+  const rows = lv.rows || Array.from({ length: CFG.rows }, (_, i) => i);
+  spawnMonster(rows[Math.floor(Math.random() * rows.length)], pickMonster(lv.spawnTable), 0);
+}
+
+function debugKill() {
+  for (const m of state.monsters) {
+    m.hp = 0;
+    if (m.a1hp > 0) {
+      m.a1hp = 0;
+      armorDrop(m, INFO.monsters[m.type].armor1);
+    }
+    if (m.a2hp > 0) {
+      m.a2hp = 0;
+      armorDrop(m, INFO.monsters[m.type].armor2);
+    }
+  }
+}
+
+function debugWin() {
+  if (state.debugWinUsed) return;
+  state.debugWinUsed = true;
+  if (!state.reward) {
+    const key = rewardKey();
+    const rest = CFG.reward.rest;
+    state.reward = { key, x: rest.x, y: feetLine(rest.row) - rewardSize(key).h / 2 };
+  }
+  pickupReward();
 }
 
 function rowWeight(i) {
@@ -758,10 +785,14 @@ function gmilkHit(m, r) {
   return Math.abs(b.x - r.x) <= r.w / 2 + b.w / 2 && fy >= r.y - r.h / 2 && fy <= r.y + r.h / 2;
 }
 
+let gameVolDrag = false;
+
 function uiRects() {
   const menuBtn = { x: CFG.W - 160, y: 24, w: 136, h: 72 };
-  const panel = { x: (CFG.W - 960) / 2, y: (CFG.H - 620) / 2, w: 960, h: 620 };
+  const panel = { x: (CFG.W - 960) / 2, y: (CFG.H - 760) / 2, w: 960, h: 760 };
   const rowY = panel.y + panel.h - 96;
+  const tr = { x: panel.x + 110, y: panel.y + 142, w: 500, h: 16 };
+  const kr = 20;
   const btnW = 280;
   const total = btnW * 3 + 40 * 2;
   const bx = (CFG.W - total) / 2;
@@ -775,7 +806,11 @@ function uiRects() {
     menuBtn,
     fastBtn: { x: menuBtn.x, y: menuBtn.y + menuBtn.h + 16, w: menuBtn.w, h: menuBtn.h },
     panel,
-    optRow: i => ({ x: panel.x + 60, y: panel.y + 140 + i * 100, w: panel.w - 120, h: 60 }),
+    volTrack: tr,
+    volKnobR: kr,
+    volHit: { x: tr.x - kr, y: tr.y + tr.h / 2 - 30, w: tr.w + kr * 2, h: 60 },
+    volLabel: { x: tr.x + tr.w + 40, y: tr.y + tr.h / 2 },
+    optRow: i => ({ x: panel.x + 60, y: panel.y + 230 + i * 100, w: panel.w - 120, h: 60 }),
     quitBtn: { x: bx, y: rowY, w: btnW, h: 64 },
     restartBtn: { x: bx + btnW + 40, y: rowY, w: btnW, h: 64 },
     resumeBtn: { x: bx + (btnW + 40) * 2, y: rowY, w: btnW, h: 64 },
@@ -852,6 +887,8 @@ function resetRun() {
   state.selected = null;
   state.net = false;
   state.story = null;
+  state.debugBuf = '';
+  state.debugWinUsed = false;
   bgm.currentTime = 0;
   state.bgmAt = 0;
 }
@@ -1208,6 +1245,31 @@ function drawFastBtn(active) {
   }
 }
 
+function gameVolumeAtX(x) {
+  const tr = uiRects().volTrack;
+  return Math.max(0, Math.min(100, Math.round((x - tr.x) / tr.w * 100)));
+}
+
+function setGameVolumeAt(x) {
+  setVolume(gameVolumeAtX(x));
+}
+
+function testVolDown(p) {
+  if (state.scene !== 'game' || !state.menuOpen || state.confirmRestart) return;
+  if (!inRect(p, uiRects().volHit)) return;
+  gameVolDrag = true;
+  setGameVolumeAt(p.x);
+}
+
+function testVolMove(p) {
+  if (!gameVolDrag || state.scene !== 'game' || !state.menuOpen || state.confirmRestart) return;
+  setGameVolumeAt(p.x);
+}
+
+function testVolUp() {
+  gameVolDrag = false;
+}
+
 function drawMenuPanel(ui) {
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(0, 0, CFG.W, CFG.H);
@@ -1221,10 +1283,33 @@ function drawMenuPanel(ui) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('选项设置', ui.panel.x + ui.panel.w / 2, ui.panel.y + 70);
+  const tr = ui.volTrack;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  roundRect(tr.x, tr.y, tr.w, tr.h, tr.h / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  const kx = tr.x + tr.w * SETTINGS.volume / 100;
+  const ky = tr.y + tr.h / 2;
+  ctx.beginPath();
+  ctx.arc(kx, ky, ui.volKnobR, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffe14d';
+  ctx.fill();
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 36px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('音量：' + SETTINGS.volume + '%', ui.volLabel.x, ui.volLabel.y);
   const vo = visibleOpts();
   for (let i = 0; i < vo.length; i++) {
     const r = ui.optRow(i);
-    const on = state.opts[vo[i].key];
+    const on = optOn(vo[i].key);
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 3;
     ctx.strokeRect(r.x, r.y + 10, 40, 40);
@@ -1293,8 +1378,7 @@ function renderDeck() {
   for (let i = 0; i < q.rows * q.cols; i++) {
     const r = ui.pool(i);
     const ci = cardBySlotId(i + 1);
-    if (ci >= 0 && !usable.includes(ci)) continue;
-    if (ci < 0) {
+    if (ci < 0 || !usable.includes(ci)) {
       drawEmptySlot(r);
       continue;
     }
@@ -1736,6 +1820,32 @@ function drawReward() {
 
 function drawCeremony() {
   const c = state.ceremony;
+  const rw = INFO.rewards[c.key];
+  if (rw.note) {
+    const hl = CFG.reward.halo;
+    const nt = CFG.reward.note;
+    const s = rewardSize(c.key);
+    const rad = Math.max(s.w, s.h) * hl.radius;
+    const gr = ctx.createRadialGradient(c.sx, c.sy, 0, c.sx, c.sy, rad);
+    gr.addColorStop(0, 'rgba(' + hl.color + ',' + hl.alpha + ')');
+    gr.addColorStop(1, 'rgba(' + hl.color + ',0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.arc(c.sx, c.sy, rad, 0, Math.PI * 2);
+    ctx.fill();
+    const a = Math.max(0, 1 - c.t / nt.fadeOut);
+    if (a > 0) {
+      ctx.globalAlpha = a;
+      drawRewardFace(c.sx, c.sy, c.key, 1);
+      ctx.globalAlpha = 1;
+    }
+    const black = Math.max(0, Math.min(1, (c.t - (CFG.reward.cer.dur - nt.blackIn)) / nt.blackIn));
+    if (black > 0) {
+      ctx.fillStyle = 'rgba(0,0,0,' + black + ')';
+      ctx.fillRect(0, 0, CFG.W, CFG.H);
+    }
+    return;
+  }
   const ce = CFG.reward.cer;
   const u = Math.min(1, c.t / ce.dur);
   const k = smooth(Math.min(1, c.t / ce.fly));
@@ -2275,7 +2385,7 @@ function testHover() {
   let ptr = sw
     ? inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, ui.fastBtn) || (sw.stage === 'wait' && inRect(state.mouse, netRect()))
     : slotAt(state.mouse.x, state.mouse.y) >= 0 || inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, ui.fastBtn) || inRect(state.mouse, netRect()) || beltItemAt(state.mouse.x, state.mouse.y) >= 0 || milkAt(state.mouse.x, state.mouse.y) >= 0 || rewardHit(state.mouse);
-  if (state.menuOpen) ptr = inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, ui.fastBtn) || inRect(state.mouse, ui.resumeBtn) || inRect(state.mouse, ui.restartBtn) || inRect(state.mouse, ui.quitBtn) || visibleOpts().some((o, i) => inRect(state.mouse, ui.optRow(i)));
+  if (state.menuOpen) ptr = inRect(state.mouse, ui.menuBtn) || inRect(state.mouse, ui.fastBtn) || inRect(state.mouse, ui.resumeBtn) || inRect(state.mouse, ui.restartBtn) || inRect(state.mouse, ui.quitBtn) || inRect(state.mouse, ui.volHit) || visibleOpts().some((o, i) => inRect(state.mouse, ui.optRow(i)));
   if (state.confirmRestart) ptr = inRect(state.mouse, ui.confirmYes) || inRect(state.mouse, ui.confirmNo);
   if (state.resumeAsk) ptr = inRect(state.mouse, ui.resumeBack) || inRect(state.mouse, ui.resumeRestart) || inRect(state.mouse, ui.resumeGo);
   if (state.result) ptr = inRect(state.mouse, ui.loseBack) || inRect(state.mouse, ui.loseRetry);
@@ -2291,17 +2401,21 @@ function testClick(p) {
   }
   if (state.result) {
     if (inRect(p, ui.loseBack)) {
-      state.scene = 'menu';
-      playMenuBgm();
-      state.result = null;
-      bgm.pause();
-      endBgm.pause();
-      writeRun();
+      transPlay(() => {
+        state.scene = 'menu';
+        playMenuBgm();
+        state.result = null;
+        bgm.pause();
+        endBgm.pause();
+        writeRun();
+      });
     } else if (inRect(p, ui.loseRetry)) {
-      endBgm.pause();
-      resetRun();
-      beginRun();
-      writeRun();
+      transPlay(() => {
+        endBgm.pause();
+        resetRun();
+        beginRun();
+        writeRun();
+      });
     }
     return;
   }
@@ -2309,15 +2423,19 @@ function testClick(p) {
   if (!state.menuOpen && !state.resumeAsk && !state.story && bgm.paused) playBgm();
   if (state.resumeAsk) {
     if (inRect(p, ui.resumeBack)) {
-      state.scene = 'menu';
-      playMenuBgm();
-      state.resumeAsk = false;
-      writeRun();
+      transPlay(() => {
+        state.scene = 'menu';
+        playMenuBgm();
+        state.resumeAsk = false;
+        writeRun();
+      });
     } else if (inRect(p, ui.resumeRestart)) {
-      resetRun();
-      state.resumeAsk = false;
-      beginRun();
-      writeRun();
+      transPlay(() => {
+        resetRun();
+        state.resumeAsk = false;
+        beginRun();
+        writeRun();
+      });
     } else if (inRect(p, ui.resumeGo)) {
       state.resumeAsk = false;
       playBgm();
@@ -2334,24 +2452,32 @@ function testClick(p) {
   }
   if (state.confirmRestart) {
     if (inRect(p, ui.confirmYes)) {
-      resetRun();
-      state.confirmRestart = false;
-      state.menuOpen = false;
-      writeRun();
-      beginRun();
+      transPlay(() => {
+        resetRun();
+        state.confirmRestart = false;
+        state.menuOpen = false;
+        writeRun();
+        beginRun();
+      });
     } else if (inRect(p, ui.confirmNo)) {
       state.confirmRestart = false;
     }
     return;
   }
   if (state.menuOpen) {
+    if (inRect(p, ui.volHit)) {
+      setGameVolumeAt(p.x);
+      return;
+    }
     if (inRect(p, ui.quitBtn)) {
-      state.scene = 'menu';
-      playMenuBgm();
-      state.menuOpen = false;
-      bgm.pause();
-      stopPickMusic();
-      writeRun();
+      transPlay(() => {
+        state.scene = 'menu';
+        playMenuBgm();
+        state.menuOpen = false;
+        bgm.pause();
+        stopPickMusic();
+        writeRun();
+      });
       return;
     }
     if (inRect(p, ui.restartBtn)) {
@@ -2366,8 +2492,8 @@ function testClick(p) {
     for (let i = 0; i < vo.length; i++) {
       if (!inRect(p, ui.optRow(i))) continue;
       const key = vo[i].key;
-      state.opts[key] = !state.opts[key];
-      if (key === 'autoCollect' && state.opts[key]) {
+      toggleOpt(key);
+      if (key === 'autoCollect' && SETTINGS.autoCollect) {
         for (const k of state.milks) if (!k.fly) collectMilk(k);
       }
     }
@@ -2466,6 +2592,22 @@ function testKey(e) {
     return;
   }
   if (e.repeat || state.loading || state.menuOpen || state.resumeAsk || state.confirmRestart || state.result || state.ceremony) return;
+  if (SETTINGS.debugMode && !state.story && e.key.length === 1 && e.key >= 'a' && e.key <= 'z') {
+    state.debugBuf += e.key;
+    if (state.debugBuf.endsWith('kill')) {
+      state.debugBuf = '';
+      debugKill();
+    } else if (state.debugBuf.endsWith('sp')) {
+      state.debugBuf = '';
+      manualSpawn();
+    } else if (state.debugBuf.endsWith('win')) {
+      state.debugBuf = '';
+      debugWin();
+    } else if (state.debugBuf.length > 4) {
+      state.debugBuf = state.debugBuf.slice(-4);
+    }
+    return;
+  }
   if (e.key >= '1' && e.key <= '6') {
     if (isConveyor()) return;
     const si = Number(e.key) - 1;
@@ -2593,12 +2735,13 @@ function canDevour(m) {
 function devourRange(p) {
   const g = CFG.grid;
   const out = [];
+  const edge = g.x + p.col * g.cw;
   for (const m of state.monsters) {
     if (m.hp < monThreshold(m)) continue;
     const b = hitBox(m);
     const col = Math.floor((b.x - g.x) / g.cw);
     const row = Math.floor((b.y - g.y) / g.ch);
-    if (row === p.row && (col === p.col || col === p.col + 1)) out.push(m);
+    if (row === p.row && (col === p.col || col === p.col + 1 || (col === p.col - 1 && b.x >= edge - 20))) out.push(m);
   }
   out.sort((a, b) => a.x - b.x);
   return out;
