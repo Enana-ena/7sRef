@@ -688,6 +688,10 @@ function spawnWave() {
   budget = Math.ceil(budget);
   let sum = 0;
   state.waveHp = 0;
+  if (isBigWave(state.wave)) {
+    const tm = spawnMonster(pickRow(), 'tiamat', state.wave, state.spawnQueue);
+    state.waveHp += monWaveHp(tm);
+  }
   if (state.wave === lv.waves) {
     for (const key of lv.spawnTable) {
       const m = spawnMonster(pickRow(), key, state.wave, state.spawnQueue);
@@ -697,11 +701,12 @@ function spawnWave() {
   }
   if (isBigWave(state.wave)) {
     const seed = Math.min(unit, budget - sum);
-    for (let i = 0; i < seed; i++) {
+    for (let i = 0; i < Math.max(0, seed - 1); i++) {
       const m = spawnMonster(pickRow(), CFG.wave.bigSeed, state.wave, state.spawnQueue);
       sum += INFO.monsters[CFG.wave.bigSeed].level;
       state.waveHp += monWaveHp(m);
     }
+    sum += INFO.monsters.tiamat.level;
   }
   while (sum < budget) {
     const key = pickMonster(lv.spawnTable.filter(k => INFO.monsters[k].level <= budget - sum));

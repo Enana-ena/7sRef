@@ -226,7 +226,7 @@ function renderMenu() {
     drawPanel(m.notice);
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 44px sans-serif';
-    ctx.fillText('该内容还未开发', m.notice.x + m.notice.w / 2, m.notice.y + 80);
+    ctx.fillText('你已经完成当前所有关卡！', m.notice.x + m.notice.w / 2, m.notice.y + 80);
     drawButton(m.back, '返回');
     return;
   }
