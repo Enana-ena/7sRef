@@ -745,9 +745,11 @@ function waveWarnCheck() {
 function resultCheck() {
   if (state.result) return;
   if (state.monsters.some(m => { const b = monsterBox(m); return b.x - b.w / 2 <= 0; })) {
+    resetRun();
     state.result = 'lose';
     bgm.pause();
     playEndMusic();
+    writeRun();
     return;
   }
 }
@@ -1278,7 +1280,7 @@ function testVolUp() {
 function drawMenuPanel(ui) {
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(0, 0, CFG.W, CFG.H);
-  ctx.fillStyle = 'rgba(70,50,25,0.95)';
+  ctx.fillStyle = 'rgba(70,50,25,1)';
   roundRect(ui.panel.x, ui.panel.y, ui.panel.w, ui.panel.h, 24);
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
@@ -1341,7 +1343,7 @@ function drawMenuPanel(ui) {
 function drawConfirmPanel(ui) {
   ctx.fillStyle = 'rgba(0,0,0,0.5)';
   ctx.fillRect(0, 0, CFG.W, CFG.H);
-  drawPanel(ui.confirmPanel);
+  drawPanel(ui.confirmPanel, true);
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 40px sans-serif';
   ctx.textAlign = 'center';
@@ -2346,7 +2348,7 @@ function render() {
   if (state.resumeAsk) {
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.fillRect(0, 0, CFG.W, CFG.H);
-    drawPanel(ui.resumePanel);
+    drawPanel(ui.resumePanel, true);
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 40px sans-serif';
     ctx.textAlign = 'center';
@@ -2360,7 +2362,7 @@ function render() {
   if (state.result) {
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.fillRect(0, 0, CFG.W, CFG.H);
-    drawPanel(ui.resultPanel);
+    drawPanel(ui.resultPanel, true);
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 40px sans-serif';
     ctx.textAlign = 'center';

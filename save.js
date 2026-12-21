@@ -30,6 +30,8 @@ function cacheErase(key) {
 }
 
 const SETTINGS_KEY = 'apollo7s:settings';
+const THEME_NAMES = ['CiRCLE', 'PRiSM', 'BUDDiES', 'FESTiVAL', 'UNiVERSE'];
+const THEME_DEFAULT = 'CiRCLE';
 
 function readSettings() {
   let o = null;
@@ -43,6 +45,7 @@ function readSettings() {
     autoCollect: o.autoCollect === true,
     debugMode: o.debugMode === true,
     volume: typeof o.volume === 'number' && isFinite(o.volume) ? Math.max(0, Math.min(100, Math.round(o.volume))) : 100,
+    theme: THEME_NAMES.includes(o.theme) ? o.theme : THEME_DEFAULT,
   };
 }
 

@@ -1,7 +1,23 @@
 let splash = { phase: 1, t: 0, loaded: false, logoT: 0, clicked: false, ready: false, playing: false };
+let splashPlayingHandler = null;
+let splashBoundTitle = null;
+
+function splashReset() {
+  splash = { phase: 1, t: 0, loaded: false, logoT: 0, clicked: false, ready: false, playing: false };
+}
 
 function splashInit() {
-  titleBgm.addEventListener('playing', () => { splash.playing = true; }, { once: true });
+  if (splashPlayingHandler && splashBoundTitle) splashBoundTitle.removeEventListener('playing', splashPlayingHandler);
+  splashBoundTitle = titleBgm;
+  splashPlayingHandler = () => { splash.playing = true; };
+  titleBgm.addEventListener('playing', splashPlayingHandler, { once: true });
+}
+
+function splashEnterPhase2() {
+  splash.phase = 2;
+  titleBgm.pause();
+  playMenuBgm();
+  loadAllAssets().then(() => { splash.loaded = true; splash.logoT = 0; });
 }
 
 function splashUpdate(real) {
@@ -65,10 +81,7 @@ function splashClick() {
   if (splash.phase === 1) {
     splash.clicked = true;
     if (!splash.ready) return;
-    splash.phase = 2;
-    titleBgm.pause();
-    playMenuBgm();
-    loadAllAssets().then(() => { splash.loaded = true; splash.logoT = 0; });
+    splashEnterPhase2();
     return;
   }
   if (!splash.loaded) return;

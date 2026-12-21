@@ -35,7 +35,6 @@ const CFG = {
     burst: { dur: 0.2, hold: 0.2, radius: 130 },
     cer: { dur: 5, fly: 3, white: 2, scaleTo: 3, glowFrom: 260, glowTo: 1180, glowAlpha: 0.55, color: '255,255,255' },
     page: {
-      bg: 'images/others/UI_Base.png',
       charaLeft: 'images/others/chara-left.png',
       charaRight: 'images/others/chara-right.png',
       panel: { w: 900, h: 780, fill: 'rgba(70,50,25,0.65)', border: 'rgba(255,255,255,0.5)', borderW: 2, r: 24 },
@@ -58,16 +57,61 @@ const CFG = {
   gmilk: { scale: 0.8, speed: 800 },
   banner: { font: 120, color: '#ff4a4a', fade: 0.4, bigHold: 5, lastHold: 1, outline: 8, outlineColor: '#000' },
   pickMusic: { src: 'sounds/Choose Your Seeds.mp3', loopAt: 18 },
+  themes: {
+    PRiSM: {
+      title: 'Themes/PRiSM/title-PRiSM.mp3',
+      enter: 'Themes/PRiSM/enter-PRiSM.mp3',
+      clear: 'Themes/PRiSM/clear-PRiSM.mp3',
+      end: 'Themes/PRiSM/end-PRiSM.mp3',
+      logo: 'Themes/PRiSM/logo-PRiSM.png',
+      bg: 'Themes/PRiSM/bg-PRiSM.png',
+      trans: 'Themes/PRiSM/trans-PRiSM.webm',
+    },
+    CiRCLE: {
+      title: 'Themes/CiRCLE/title-CiRCLE.mp3',
+      enter: 'Themes/CiRCLE/enter-CiRCLE.mp3',
+      clear: 'Themes/CiRCLE/clear-CiRCLE.mp3',
+      end: 'Themes/CiRCLE/end-CiRCLE.mp3',
+      logo: 'Themes/CiRCLE/logo-CiRCLE.png',
+      bg: 'Themes/CiRCLE/bg-CiRCLE.png',
+      trans: 'Themes/CiRCLE/trans-CiRCLE.webm',
+    },
+    BUDDiES: {
+      title: 'Themes/BUDDiES/title-BUDDiES.mp3',
+      enter: 'Themes/BUDDiES/enter-BUDDiES.mp3',
+      clear: 'Themes/BUDDiES/clear-BUDDiES.mp3',
+      end: 'Themes/BUDDiES/end-BUDDiES.mp3',
+      logo: 'Themes/BUDDiES/logo-BUDDiES.png',
+      bg: 'Themes/BUDDiES/bg-BUDDiES.png',
+      trans: 'Themes/BUDDiES/trans-BUDDiES.webm',
+    },
+    FESTiVAL: {
+      title: 'Themes/FESTiVAL/title-FESTiVAL.mp3',
+      enter: 'Themes/FESTiVAL/enter-FESTiVAL.mp3',
+      clear: 'Themes/FESTiVAL/clear-FESTiVAL.mp3',
+      end: 'Themes/FESTiVAL/end-FESTiVAL.mp3',
+      logo: 'Themes/FESTiVAL/logo-FESTiVAL.png',
+      bg: 'Themes/FESTiVAL/bg-FESTiVAL.png',
+      trans: 'Themes/FESTiVAL/trans-FESTiVAL.webm',
+    },
+    UNiVERSE: {
+      title: 'Themes/UNiVERSE/title-UNiVERSE.mp3',
+      enter: 'Themes/UNiVERSE/enter-UNiVERSE.mp3',
+      clear: 'Themes/UNiVERSE/clear-UNiVERSE.mp3',
+      end: 'Themes/UNiVERSE/end-UNiVERSE.mp3',
+      logo: 'Themes/UNiVERSE/logo-UNiVERSE.png',
+      bg: 'Themes/UNiVERSE/bg-UNiVERSE.png',
+      trans: 'Themes/UNiVERSE/trans-UNiVERSE.webm',
+    },
+  },
   splash: {
-    title: 'sounds/title.mp3', enter: 'sounds/enter.mp3',
-    bg: 'images/backgrounds/7sRef.png', logo: 'images/others/logo.png',
     titleText: '7sRef', titleFont: 160,
     fadeIn: 1.5,
     startText: '-Touch to Start-',
     loadText: '正在加载...', loadFont: 40,
     logoFade: 1, hintText: '-按任意位置继续-', hintFont: 30, hintOutline: 4, hintGap: 24,
   },
-  trans: { src: 'images/anim/PRiSM-gb.webm', coverAt: 0.75, dur: 2.5 },
+  trans: { coverAt: 0.75, dur: 2.5 },
   hint: { font: 80, lineH: 1.5, barAlpha: 0.3, textAlpha: 0.7, barColor: '#a0a0a0', textColor: '#ffffff', outline: 8, outlineColor: '#000000', centerY: 0.75 },
   cut: {
     typeSpeed: 30, clickCd: 0.2, startDelay: 1, enterDur: 0.5, exitDur: 0.5,
@@ -240,20 +284,28 @@ let bgm = musicFor(INFO.bgm);
 
 const winMusic = new Audio(CFG.reward.winMusic);
 
-const endBgm = new Audio('sounds/end.mp3');
+let endBgm, clearBgm, menuBgm, titleBgm;
 
-const clearBgm = musicFor('sounds/clear.mp3');
+function themeAssets(name) {
+  return CFG.themes[name] || CFG.themes[THEME_DEFAULT];
+}
 
-const menuBgm = musicFor(CFG.splash.enter);
-
-const titleBgm = musicFor(CFG.splash.title);
-titleBgm.loop = false;
+function bindThemeAudio() {
+  const th = themeAssets(SETTINGS.theme);
+  titleBgm = musicFor(th.title);
+  titleBgm.loop = false;
+  menuBgm = musicFor(th.enter);
+  menuBgm.loop = true;
+  clearBgm = musicFor(th.clear);
+  clearBgm.loop = true;
+  endBgm = musicFor(th.end);
+  endBgm.loop = false;
+}
 
 function applyVolume() {
   const v = SETTINGS.volume / 100;
   for (const a of Object.values(MUSIC)) a.volume = v;
   winMusic.volume = v;
-  endBgm.volume = v;
 }
 
 function playBgm() {
@@ -285,7 +337,15 @@ function stopPickMusic() {
   pickBgm.pause();
 }
 
-for (const src of [INFO.bgm, ...Object.values(INFO.tracklist).map(l => l.bgm), CFG.pickMusic.src, CFG.splash.title, CFG.splash.enter]) musicFor(src);
+for (const src of [INFO.bgm, ...Object.values(INFO.tracklist).map(l => l.bgm), CFG.pickMusic.src]) musicFor(src);
+for (const name of THEME_NAMES) {
+  const th = themeAssets(name);
+  musicFor(th.title).loop = false;
+  musicFor(th.enter);
+  musicFor(th.clear);
+  musicFor(th.end).loop = false;
+}
+bindThemeAudio();
 applyVolume();
 
 let pendingMusic = null;
@@ -293,6 +353,40 @@ let pendingMusic = null;
 function playMusic(a) {
   const p = a.play();
   if (p && p.catch) p.catch(() => { pendingMusic = a; });
+}
+
+function stopThemeMusic() {
+  pendingMusic = null;
+  for (const name of THEME_NAMES) {
+    const th = themeAssets(name);
+    for (const key of ['title', 'enter', 'clear', 'end']) {
+      const a = MUSIC[th[key]];
+      if (a) a.pause();
+    }
+  }
+}
+
+function stopAllAudio() {
+  pendingMusic = null;
+  for (const a of Object.values(MUSIC)) a.pause();
+  winMusic.pause();
+}
+
+function applyTheme(name) {
+  SETTINGS.theme = name;
+  writeSettings();
+  if (imgs['theme_bg_' + name]) imgs.splash_bg = imgs['theme_bg_' + name];
+  bindThemeAudio();
+  setTransTheme(name);
+  stopAllAudio();
+  splashReset();
+  state.scene = 'splash';
+  splashEnterPhase2();
+}
+
+function startThemeSwitch(name) {
+  stopThemeMusic();
+  transPlay(() => applyTheme(name), name);
 }
 
 function playMenuBgm() {
@@ -344,8 +438,8 @@ function toLocal(e) {
   };
 }
 
-function drawPanel(r) {
-  ctx.fillStyle = 'rgba(70,50,25,0.95)';
+function drawPanel(r, solid) {
+  ctx.fillStyle = solid ? 'rgba(70,50,25,1)' : 'rgba(70,50,25,0.95)';
   roundRect(r.x, r.y, r.w, r.h, 24);
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
@@ -517,11 +611,14 @@ function loop(t) {
 function loadAllAssets() {
   return Promise.all([
     loadImage('bg', 'images/backgrounds/test.png'),
+    loadImage('splash_logo', themeAssets(SETTINGS.theme).logo),
+    ...THEME_NAMES.map(name => loadImage('theme_logo_' + name, CFG.themes[name].logo)),
+    ...THEME_NAMES.map(name => loadImage('theme_bg_' + name, themeAssets(name).bg)),
     ...Object.keys(INFO.tracklist).map(k => loadImage('bg_' + k, INFO.tracklist[k].bg)),
     ...Object.keys(INFO.bullets).map(k => loadImage(k, INFO.bullets[k].img)),
     loadImage('milk', INFO.milk.img),
     loadImage('net_err', 'images/others/net_err.png'),
-    loadImage('reward_base', CFG.reward.page.bg),
+    loadImage('reward_base', themeAssets(SETTINGS.theme).bg),
     loadImage('chara_left', CFG.reward.page.charaLeft),
     loadImage('chara_right', CFG.reward.page.charaRight),
     loadImage('golden_milk', 'images/others/golden_milk.png'),
@@ -563,8 +660,8 @@ function loadAllAssets() {
 }
 
 Promise.all([
-  loadImage('splash_bg', CFG.splash.bg),
-  loadImage('splash_logo', CFG.splash.logo),
+  loadImage('splash_bg', themeAssets(SETTINGS.theme).bg),
+  loadImage('splash_logo', themeAssets(SETTINGS.theme).logo),
 ]).then(() => {
   transInit();
   splashInit();

@@ -1,5 +1,7 @@
 let menuSettingsOpen = false;
 let volDrag = false;
+let themePanelOpen = false;
+let themeAsk = null;
 
 function levelKeyById(id) {
   for (const k of Object.keys(INFO.tracklist)) if (INFO.tracklist[k].id === id) return k;
@@ -17,19 +19,24 @@ function menuRects() {
   const mb = CFG.menu;
   const settings = { x: CFG.W - mb.btnPad - mb.btnW, y: mb.btnY, w: mb.btnW, h: mb.btnH };
   const noticeBtn = { x: mb.btnPad, y: mb.btnY, w: mb.btnW, h: mb.btnH };
-  const sp = { x: (CFG.W - 760) / 2, y: (CFG.H - 640) / 2, w: 760, h: 640 };
-  const tr = { x: sp.x + 70, y: sp.y + 96, w: 400, h: 16 };
+  const sp = { x: (CFG.W - 760) / 2, y: (CFG.H - 700) / 2, w: 760, h: 700 };
+  const tr = { x: sp.x + 70, y: sp.y + 100, w: 400, h: 16 };
   const kr = 20;
   const bw = mb.btnW, bh = mb.btnH, gap = mb.btnGap;
   const bx = sp.x + (sp.w - (bw * 3 + gap * 2)) / 2;
-  const by = sp.y + 380;
+  const by = sp.y + 460;
+  const tp = { x: (CFG.W - 760) / 2, y: (CFG.H - 850) / 2, w: 760, h: 850 };
+  const themeRowY = i => tp.y + 120 + i * 130;
+  const themeRowBtn = i => ({ x: tp.x + 530, y: themeRowY(i) - 32, w: 190, h: 64 });
+  const themeLogo = i => ({ x: tp.x + 40, y: themeRowY(i) - 30, w: 140, h: 60 });
   return {
     panel,
     notice,
     settingsBtn: settings,
     noticeBtn,
-    start: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 120, w: 320, h: 64 },
-    testList: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 230, w: 320, h: 64 },
+    start: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 148, w: 320, h: 64 },
+    testList: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 256, w: 320, h: 64 },
+    progressText: { x: panel.x + panel.w / 2, y: panel.y + 116 },
     back: { x: notice.x + (notice.w - 320) / 2, y: notice.y + 150, w: 320, h: 64 },
     askYes: { x: notice.x + 60, y: notice.y + 150, w: 240, h: 64 },
     askNo: { x: notice.x + 340, y: notice.y + 150, w: 240, h: 64 },
@@ -38,11 +45,18 @@ function menuRects() {
     volKnobR: kr,
     volHit: { x: tr.x - kr, y: tr.y + tr.h / 2 - 30, w: tr.w + kr * 2, h: 60 },
     volLabel: { x: tr.x + tr.w + 40, y: tr.y + tr.h / 2 },
-    settingOpt: i => ({ x: sp.x + 70, y: sp.y + 170 + i * 90, w: sp.w - 140, h: 60 }),
+    settingOpt: i => ({ x: sp.x + 70, y: sp.y + 160 + i * 84, w: sp.w - 140, h: 60 }),
+    themeBtn: { x: sp.x + (sp.w - 320) / 2, y: sp.y + 350, w: 320, h: 64 },
     importBtn: { x: bx, y: by, w: bw, h: bh },
     exportBtn: { x: bx + bw + gap, y: by, w: bw, h: bh },
     clearBtn: { x: bx + (bw + gap) * 2, y: by, w: bw, h: bh },
-    settingsBack: { x: sp.x + (sp.w - 320) / 2, y: sp.y + 520, w: 320, h: 64 },
+    settingsBack: { x: sp.x + (sp.w - 320) / 2, y: sp.y + 570, w: 320, h: 64 },
+    themePanel: tp,
+    themeRowY,
+    themeRowBtn,
+    themeLogo,
+    themeNameX: tp.x + 355,
+    themeBack: { x: tp.x + (tp.w - 320) / 2, y: tp.y + 750, w: 320, h: 64 },
   };
 }
 
@@ -56,14 +70,14 @@ function setVolumeAt(x) {
 }
 
 function menuVolDown(p) {
-  if (state.scene !== 'menu' || !menuSettingsOpen || state.clearAsk) return;
+  if (state.scene !== 'menu' || !menuSettingsOpen || state.clearAsk || themePanelOpen || themeAsk) return;
   if (!inRect(p, menuRects().volHit)) return;
   volDrag = true;
   setVolumeAt(p.x);
 }
 
 function menuVolMove(p) {
-  if (!volDrag || !menuSettingsOpen || state.clearAsk) return;
+  if (!volDrag || !menuSettingsOpen || state.clearAsk || themePanelOpen || themeAsk) return;
   setVolumeAt(p.x);
 }
 
@@ -80,8 +94,13 @@ function menuHover() {
   let ptr;
   if (menuSettingsOpen) {
     if (state.clearAsk) ptr = inRect(state.mouse, m.askYes) || inRect(state.mouse, m.askNo);
-    else ptr = inRect(state.mouse, m.volHit) || GLOBAL_OPT_KEYS.some((k, i) => inRect(state.mouse, m.settingOpt(i))) ||
-      inRect(state.mouse, m.importBtn) || inRect(state.mouse, m.exportBtn) || inRect(state.mouse, m.clearBtn) || inRect(state.mouse, m.settingsBack);
+    else if (themeAsk) ptr = inRect(state.mouse, m.askYes) || inRect(state.mouse, m.askNo);
+    else if (themePanelOpen) {
+      ptr = inRect(state.mouse, m.themeBack) ||
+        THEME_NAMES.some((name, i) => name !== SETTINGS.theme && inRect(state.mouse, m.themeRowBtn(i)));
+    } else ptr = inRect(state.mouse, m.volHit) || GLOBAL_OPT_KEYS.some((k, i) => inRect(state.mouse, m.settingOpt(i))) ||
+      inRect(state.mouse, m.themeBtn) || inRect(state.mouse, m.importBtn) || inRect(state.mouse, m.exportBtn) ||
+      inRect(state.mouse, m.clearBtn) || inRect(state.mouse, m.settingsBack);
   } else if (state.notice) {
     ptr = inRect(state.mouse, m.back);
   } else {
@@ -103,6 +122,29 @@ function menuClick(p) {
       }
       return;
     }
+    if (themeAsk) {
+      if (inRect(p, m.askYes)) {
+        const target = themeAsk;
+        themeAsk = null;
+        themePanelOpen = false;
+        menuSettingsOpen = false;
+        startThemeSwitch(target);
+      } else if (inRect(p, m.askNo)) {
+        themeAsk = null;
+      }
+      return;
+    }
+    if (themePanelOpen) {
+      for (let i = 0; i < THEME_NAMES.length; i++) {
+        if (THEME_NAMES[i] === SETTINGS.theme) continue;
+        if (inRect(p, m.themeRowBtn(i))) {
+          themeAsk = THEME_NAMES[i];
+          return;
+        }
+      }
+      if (inRect(p, m.themeBack)) themePanelOpen = false;
+      return;
+    }
     if (inRect(p, m.volHit)) {
       setVolumeAt(p.x);
       return;
@@ -112,6 +154,10 @@ function menuClick(p) {
         toggleOpt(GLOBAL_OPT_KEYS[i]);
         return;
       }
+    }
+    if (inRect(p, m.themeBtn)) {
+      themePanelOpen = true;
+      return;
     }
     if (inRect(p, m.importBtn)) {
       importRuns();
@@ -198,14 +244,59 @@ function drawSettingsPanel(m) {
     ctx.fillText(OPTS.find(o => o.key === key).label, r.x + 56, r.y + 30);
   }
   ctx.lineWidth = 1;
+  drawButton(m.themeBtn, '切换主题');
   drawButton(m.importBtn, '导入');
   drawButton(m.exportBtn, '导出');
   drawButton(m.clearBtn, '清除缓存');
   drawButton(m.settingsBack, '返回');
 }
 
+function drawThemePanel(m) {
+  drawPanel(m.themePanel, true);
+  for (let i = 0; i < THEME_NAMES.length; i++) {
+    const name = THEME_NAMES[i];
+    const cy = m.themeRowY(i);
+    const b = m.themeRowBtn(i);
+    const lr = m.themeLogo(i);
+    const logo = imgs['theme_logo_' + name];
+    if (logo && logo.width && logo.height) {
+      const k = Math.min(lr.w / logo.width, lr.h / logo.height);
+      const w = logo.width * k, h = logo.height * k;
+      ctx.drawImage(logo, lr.x + (lr.w - w) / 2, lr.y + (lr.h - h) / 2, w, h);
+    }
+    if (name === SETTINGS.theme) {
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('当前使用', b.x + b.w / 2, cy);
+    } else {
+      drawButton(b, '切换');
+    }
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 56px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, m.themeNameX, cy);
+  }
+  drawButton(m.themeBack, '返回');
+}
+
+function drawThemeAsk(m) {
+  drawPanel(m.notice, true);
+  const msg = '你确定要切换主题为' + themeAsk + '？';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 44px sans-serif';
+  if (ctx.measureText(msg).width > m.notice.w - 60) ctx.font = 'bold 36px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(msg, m.notice.x + m.notice.w / 2, m.notice.y + 80);
+  drawButton(m.askYes, '确定');
+  drawButton(m.askNo, '取消');
+}
+
 function drawClearAsk(m) {
-  drawPanel(m.notice);
+  drawPanel(m.notice, true);
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 44px sans-serif';
   ctx.textAlign = 'center';
@@ -235,11 +326,16 @@ function renderMenu() {
   ctx.font = 'bold 64px sans-serif';
   ctx.fillText('主菜单', m.panel.x + m.panel.w / 2, m.panel.y + 60);
   drawButton(m.start, '开始游戏');
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 24px sans-serif';
+  const pk = advKey();
+  ctx.fillText(pk ? '当前进度' + INFO.tracklist[pk].name.replace(/^关卡/, '') : '你已经完成了所有关卡！', m.progressText.x, m.progressText.y);
   drawButton(m.testList, '测试关卡');
   if (menuSettingsOpen) {
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.fillRect(0, 0, CFG.W, CFG.H);
-    drawSettingsPanel(m);
+    if (themePanelOpen) drawThemePanel(m); else drawSettingsPanel(m);
+    if (themeAsk) drawThemeAsk(m);
     if (state.clearAsk) drawClearAsk(m);
   }
 }
