@@ -308,7 +308,12 @@ function drawClearAsk(m) {
 
 function renderMenu() {
   const m = menuRects();
-  ctx.drawImage(imgs.bg, 0, 0, CFG.W, CFG.H);
+  const bg = imgs['theme_bg_' + SETTINGS.theme] || imgs.bg;
+  const bl = CFG.bgBlur;
+  ctx.save();
+  ctx.filter = 'blur(' + bl + 'px)';
+  ctx.drawImage(bg, -bl, -bl, CFG.W + bl * 2, CFG.H + bl * 2);
+  ctx.restore();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   drawButton(m.settingsBtn, '设置');

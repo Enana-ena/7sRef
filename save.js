@@ -1,12 +1,77 @@
 const SAVE_KEYS = ['clock', 'wave', 'waveGap', 'waveHp', 'spawnQueue', 'spawnT', 'bigWarned', 'banners', 'rowLast', 'rowSecondLast', 'lastSpawn', 'lastMilk', 'milkInterval', 'milkDropped', 'milk', 'milkShown',
   'deck', 'cool', 'plants', 'bullets', 'balls', 'milks', 'effects', 'gmilks', 'bgmAt', 'reward',
-  'belt', 'beltT', 'beltLast', 'beltLayers', 'beltPresetAt', 'beltSel', 'beltScroll', 'deaths', 'ashes', 'embers', 'placeTimes', 'milkClicked', 'monSeq', 'debugWinUsed'];
+  'belt', 'beltT', 'beltLast', 'beltLayers', 'beltPresetAt', 'beltSel', 'beltScroll', 'deaths', 'ashes', 'placeTimes', 'milkClicked', 'monSeq', 'debugWinUsed'];
 
-const LS_PREFIX = 'apollo7s:save:';
+function slotDlc(slotKey) {
+  const lv = INFO.tracklist[slotKey];
+  return lv && typeof lv.dlc === 'string' ? lv.dlc : null;
+}
+
+function cardDlc(id) {
+  const c = INFO.cards[id] || Object.values(INFO.cards).find(x => x.id === id);
+  return c && typeof c.dlc === 'string' ? c.dlc : null;
+}
+
+function saveStorageKey(slotKey) {
+  const dlc = slotDlc(slotKey);
+  return dlc ? 'apollo7s:dlc:' + dlc + ':save:' + slotKey : 'apollo7s:save:' + slotKey;
+}
+
+function progressStorageKey(dlcId) {
+  return dlcId ? 'apollo7s:dlc:' + dlcId + ':progress' : 'apollo7s:progress';
+}
+
+function dlcHooks(name) {
+  return typeof DLC_HOOKS !== 'undefined' && Array.isArray(DLC_HOOKS[name]) ? DLC_HOOKS[name] : [];
+}
+
+function dlcLoaded(id) {
+  return typeof DLC_LOADED !== 'undefined' && DLC_LOADED && typeof DLC_LOADED.has === 'function' && DLC_LOADED.has(id);
+}
+
+function pushDlc(list, id) {
+  if (typeof id === 'string' && id && !list.includes(id)) list.push(id);
+}
+
+function addSaveDlc(rec, id) {
+  if (!Array.isArray(rec.dlcs)) rec.dlcs = [];
+  pushDlc(rec.dlcs, id);
+}
+
+function collectRunDlcs(s) {
+  const out = [];
+  pushDlc(out, slotDlc(s.slot));
+  for (const ci of (Array.isArray(s.deck) ? s.deck : [])) {
+    if (ci !== null && CARDS[ci] && CARDS[ci].info) pushDlc(out, CARDS[ci].info.dlc);
+  }
+  for (const p of (Array.isArray(s.plants) ? s.plants : [])) {
+    if (p && CARDS[p.card] && CARDS[p.card].info) pushDlc(out, CARDS[p.card].info.dlc);
+  }
+  for (const b of (Array.isArray(s.belt) ? s.belt : [])) {
+    if (b) pushDlc(out, cardDlc(b.id));
+  }
+  for (const b of (Array.isArray(s.bullets) ? s.bullets : [])) {
+    if (b && INFO.bullets[b.type]) pushDlc(out, INFO.bullets[b.type].dlc);
+  }
+  for (const b of (Array.isArray(s.balls) ? s.balls : [])) {
+    if (b && CARDS[b.card] && CARDS[b.card].info) pushDlc(out, CARDS[b.card].info.dlc);
+  }
+  for (const e of (Array.isArray(s.effects) ? s.effects : [])) {
+    if (e && INFO.cards[e.key]) pushDlc(out, INFO.cards[e.key].dlc);
+  }
+  for (const arr of [s.monsters, s.spawnQueue, s.deaths, s.ashes]) {
+    if (!Array.isArray(arr)) continue;
+    for (const m of arr) {
+      if (m && INFO.monsters[m.type]) pushDlc(out, INFO.monsters[m.type].dlc);
+    }
+  }
+  if (s.reward && typeof s.reward === 'object' && INFO.rewards[s.reward.key]) pushDlc(out, INFO.rewards[s.reward.key].dlc);
+  return out;
+}
 
 function cacheRead(key) {
   try {
-    return localStorage.getItem(LS_PREFIX + key);
+    return localStorage.getItem(key);
   } catch (e) {
     console.warn('浏览器缓存读取失败 ' + key, e);
     return null;
@@ -15,7 +80,7 @@ function cacheRead(key) {
 
 function cacheWrite(key, text) {
   try {
-    localStorage.setItem(LS_PREFIX + key, text);
+    localStorage.setItem(key, text);
   } catch (e) {
     console.warn('浏览器缓存写入失败 ' + key, e);
   }
@@ -23,14 +88,14 @@ function cacheWrite(key, text) {
 
 function cacheErase(key) {
   try {
-    localStorage.removeItem(LS_PREFIX + key);
+    localStorage.removeItem(key);
   } catch (e) {
     console.warn('浏览器缓存清除失败 ' + key, e);
   }
 }
 
 const SETTINGS_KEY = 'apollo7s:settings';
-const THEME_NAMES = ['CiRCLE', 'PRiSM', 'BUDDiES', 'FESTiVAL', 'UNiVERSE'];
+const THEME_NAMES = ['CiRCLE'];
 const THEME_DEFAULT = 'CiRCLE';
 
 function readSettings() {
@@ -45,7 +110,7 @@ function readSettings() {
     autoCollect: o.autoCollect === true,
     debugMode: o.debugMode === true,
     volume: typeof o.volume === 'number' && isFinite(o.volume) ? Math.max(0, Math.min(100, Math.round(o.volume))) : 100,
-    theme: THEME_NAMES.includes(o.theme) ? o.theme : THEME_DEFAULT,
+    theme: typeof o.theme === 'string' && o.theme ? o.theme : THEME_DEFAULT,
   };
 }
 
@@ -68,27 +133,25 @@ function setVolume(v) {
 }
 
 function clearSaves() {
-  for (const key of Object.keys(SLOTS)) cacheErase(key);
-  cacheErase(PROGRESS_KEY);
+  const coreKeys = Object.keys(SLOTS).filter(key => slotDlc(key) === null);
+  for (const key of coreKeys) cacheErase(saveStorageKey(key));
+  cacheErase(progressStorageKey(null));
   initProgress();
-  for (const key of Object.keys(SLOTS)) Object.assign(SLOTS[key], makeRun(key));
-  for (const key of Object.keys(SLOTS)) SLOTS[key].milkInterval = randMilkInterval();
+  for (const key of coreKeys) Object.assign(SLOTS[key], makeRun(key));
+  for (const key of coreKeys) SLOTS[key].milkInterval = randMilkInterval();
 }
 
 function snapshotRun(s) {
   const o = { slot: s.slot };
   for (const k of SAVE_KEYS) o[k] = s[k];
+  o.dlcs = collectRunDlcs(s);
   // atkTarget 只存 uid：对象引用会经 monster.eat 指回伙伴，JSON 成环
   o.plants = s.plants.map(p => {
     const rec = {};
     for (const k of Object.keys(p)) rec[k] = k === 'atkTarget' ? (p.atkTarget ? p.atkTarget.uid : null) : p[k];
     return rec;
   });
-  o.embers = s.embers.map(e => {
-    const rec = {};
-    for (const k of Object.keys(e)) rec[k] = k === 'wave' ? { hits: [...e.wave.hits] } : e[k];
-    return rec;
-  });
+  for (const hook of dlcHooks('saveOut')) hook(o, s);
   o.monsters = s.monsters.map(m => {
     const rec = {};
     for (const k of Object.keys(m)) if (k !== 'eat') rec[k] = m[k];
@@ -98,25 +161,48 @@ function snapshotRun(s) {
 }
 
 function writeRun() {
-  if (state.story) { cacheErase(state.slot); return; }
-  cacheWrite(state.slot, JSON.stringify(snapshotRun(state), null, 2));
+  if (state.story) { cacheErase(saveStorageKey(state.slot)); return; }
+  cacheWrite(saveStorageKey(state.slot), JSON.stringify(snapshotRun(state), null, 2));
 }
 
-function applyRunText(key, text) {
-  if (!text) return false;
+function classifyRunText(key, text) {
+  if (!text) return { status: 'empty', data: null };
   let o;
   try {
     o = JSON.parse(text);
   } catch (e) {
     console.warn('存档解析失败 ' + key, e);
-    return false;
+    return { status: 'invalid', data: null };
   }
-  if (!o || !Array.isArray(o.plants) || !Array.isArray(o.monsters) || !o.plants.every(p => CARDS[p.card]) || !o.monsters.every(m => INFO.monsters[m.type] && typeof m.speed === 'number') ||
-    (o.embers !== undefined && (!Array.isArray(o.embers) || !o.embers.every(e => typeof e.row === 'number' && typeof e.x === 'number' && typeof e.dmg === 'number'))) ||
+  if (!o || typeof o !== 'object' || Array.isArray(o)) {
+    console.warn('存档数据无效 ' + key);
+    return { status: 'invalid', data: null };
+  }
+  if (o.dlcs !== undefined) {
+    if (!Array.isArray(o.dlcs) || !o.dlcs.every(id => typeof id === 'string' && id)) {
+      console.warn('存档数据无效 ' + key);
+      return { status: 'invalid', data: null };
+    }
+    if (o.dlcs.some(id => !dlcLoaded(id))) return { status: 'unknownDlc', data: null };
+  }
+  if (!Array.isArray(o.plants) || !Array.isArray(o.monsters) || !o.plants.every(p => p && CARDS[p.card]) || !o.monsters.every(m => m && INFO.monsters[m.type] && typeof m.speed === 'number') ||
     !Array.isArray(o.deck) || !o.deck.every(ci => ci === null || CARDS[ci])) {
     console.warn('存档数据无效 ' + key);
-    return false;
+    return { status: 'invalid', data: null };
   }
+  for (const hook of dlcHooks('saveCheck')) {
+    if (hook(o) === false) {
+      console.warn('存档数据无效 ' + key);
+      return { status: 'invalid', data: null };
+    }
+  }
+  return { status: 'ok', data: o };
+}
+
+function applyRunText(key, text) {
+  const res = classifyRunText(key, text);
+  if (res.status !== 'ok') return res.status;
+  const o = res.data;
   const s = SLOTS[key];
   for (const k of SAVE_KEYS) if (o[k] !== undefined) s[k] = o[k];
   const n = slotCount(key);
@@ -137,15 +223,13 @@ function applyRunText(key, text) {
     s.reward.arc = null;
   }
   s.monsters = o.monsters.map(m => Object.assign({}, m));
-  if (Array.isArray(o.embers)) s.embers = o.embers.map(e => Object.assign({}, e, { wave: { hits: new Set(e.wave && Array.isArray(e.wave.hits) ? e.wave.hits : []) } }));
+  for (const hook of dlcHooks('saveIn')) hook(o, s);
   for (const p of s.plants) if (typeof p.atkTarget === 'number') p.atkTarget = s.monsters.find(m => m.uid === p.atkTarget) || null;
-  return true;
+  return 'ok';
 }
 
 function loadRun(key) {
-  return Promise.resolve().then(() => {
-    applyRunText(key, cacheRead(key));
-  });
+  return Promise.resolve().then(() => applyRunText(key, cacheRead(saveStorageKey(key))));
 }
 
 function chooseDir(mode) {
@@ -156,11 +240,16 @@ function chooseDir(mode) {
   return window.showDirectoryPicker({ mode: mode }).catch(() => null);
 }
 
+function runFileName(key) {
+  const dlc = slotDlc(key);
+  return dlc ? 'dlc_' + dlc + '_save_' + key + '.json' : 'save_' + key + '.json';
+}
+
 function exportRuns() {
   return chooseDir('readwrite').then(dir => {
     if (!dir) return;
     return Promise.all(Object.keys(SLOTS).filter(key => hasRunRecord(SLOTS[key])).map(key => dir
-      .getFileHandle('save_' + key + '.json', { create: true })
+      .getFileHandle(runFileName(key), { create: true })
       .then(fh => fh.createWritable())
       .then(w => w.write(JSON.stringify(snapshotRun(SLOTS[key]), null, 2)).then(() => w.close()))));
   }).catch(e => console.warn('导出失败', e));
@@ -170,12 +259,12 @@ function importRuns() {
   return chooseDir('read').then(dir => {
     if (!dir) return;
     const keys = Object.keys(SLOTS);
-    return Promise.all(keys.map(key => dir.getFileHandle('save_' + key + '.json')
+    return Promise.all(keys.map(key => dir.getFileHandle(runFileName(key))
       .then(fh => fh.getFile())
       .then(f => f.text())
       .catch(() => null))).then(texts => {
       for (let i = 0; i < keys.length; i++) {
-        if (applyRunText(keys[i], texts[i])) cacheWrite(keys[i], texts[i]);
+        if (applyRunText(keys[i], texts[i]) === 'ok') cacheWrite(saveStorageKey(keys[i]), texts[i]);
       }
     });
   }).catch(e => console.warn('导入失败', e));

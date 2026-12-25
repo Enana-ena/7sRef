@@ -80,6 +80,12 @@ function renderReward() {
   } else {
     drawRewardFace(cx, cy, rewardPage.key, pg.imgH / rewardSize(rewardPage.key).h);
   }
+  if (rw.unlock) {
+    const name = INFO.cards[CARDS_BY_ID[rw.unlock].key].name;
+    ctx.fillStyle = '#fff';
+    ctx.font = pg.nameFont + 'px sans-serif';
+    ctx.fillText(name, cx, m.panel.y + pg.nameDy);
+  }
   const desc = rewardPage.adv ? (rw.unlock ? INFO.cards[CARDS_BY_ID[rw.unlock].key].desc : rw.desc) : '';
   if (desc) {
     ctx.fillStyle = '#fff';
@@ -100,8 +106,10 @@ function rewardClick(p) {
     if (k) transPlay(() => { clearBgm.pause(); enterRun(k); });
     else { clearBgm.pause(); state.scene = 'menu'; playMenuBgm(); }
   } else {
-    clearBgm.pause();
-    openTestList();
-    playMenuBgm();
+    transPlay(() => {
+      clearBgm.pause();
+      openTestList();
+      playMenuBgm();
+    });
   }
 }

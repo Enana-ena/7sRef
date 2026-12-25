@@ -370,18 +370,45 @@ function makeCorpse(m) {
   return { type: m.type, x: m.x, row: m.row, t: 0, sf: m.slow > 0 ? CFG.monster.slow : 1 };
 }
 
-function hurtBody(m, dmg) {
+function partDamageMul(m, part) {
+  let mul = 1;
+  for (const hook of dlcHooks('damageMul')) {
+    const v = hook(m, part);
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) mul *= v;
+  }
+  return mul;
+}
+
+function notifyDamageDone(m, part, dmg, source) {
+  if (!(dmg > 0)) return;
+  for (const hook of dlcHooks('damageDone')) hook(m, part, dmg, source);
+}
+
+function hurtArmor2(m, dmg, source) {
+  if (!m.a2hp) return 0;
   const hf = CFG.monster.hitFlash;
+  const final = dmg * partDamageMul(m, 'armor2');
+  m.a2t = hf;
+  m.a2hp = Math.max(0, m.a2hp - final);
+  if (!m.a2hp) armorDrop(m, INFO.monsters[m.type].armor2);
+  notifyDamageDone(m, 'armor2', final, source);
+  return final;
+}
+
+function hurtBody(m, dmg, source) {
+  const hf = CFG.monster.hitFlash;
+  const final = dmg * partDamageMul(m, 'body');
   m.hitT = hf;
   if (m.a1hp) {
     m.a1t = hf;
-    const over = dmg - m.a1hp;
-    m.a1hp = over > 0 ? 0 : m.a1hp - dmg;
+    const over = final - m.a1hp;
+    m.a1hp = over > 0 ? 0 : m.a1hp - final;
     if (!m.a1hp) armorDrop(m, INFO.monsters[m.type].armor1);
     if (over > 0) m.hp -= over;
-    return;
+  } else {
+    m.hp -= final;
   }
-  m.hp -= dmg;
+  notifyDamageDone(m, 'body', final, source);
 }
 
 function makeAsh(m) {
@@ -393,16 +420,12 @@ function ashKill(m) {
   state.ashes.push(makeAsh(m));
 }
 
-function hurtArea(m, dmg, ash) {
+function hurtArea(m, dmg, ash, source) {
   if (ash && dmg > m.hp) { ashKill(m); return; }
   const hf = CFG.monster.hitFlash;
   m.hitT = hf;
-  if (m.a2hp) {
-    m.a2t = hf;
-    m.a2hp = Math.max(0, m.a2hp - dmg);
-    if (!m.a2hp) armorDrop(m, INFO.monsters[m.type].armor2);
-  }
-  hurtBody(m, dmg);
+  if (m.a2hp) hurtArmor2(m, dmg, source);
+  hurtBody(m, dmg, source);
 }
 
 function monWaveHp(m) {
@@ -450,35 +473,39 @@ function ballDamage(m, r, headOn) {
   const mi = INFO.monsters[m.type];
   m.hitT = hf;
   if (headOn && m.a2hp) {
-    m.a2t = hf;
-    m.a2hp = Math.max(0, m.a2hp - r.dmgArmor2);
-    if (!m.a2hp) armorDrop(m, mi.armor2);
+    hurtArmor2(m, r.dmgArmor2);
     return;
   }
   if (m.a1hp) {
+    const final = r.dmgArmor1 * partDamageMul(m, 'body');
     m.a1t = hf;
-    m.a1hp = Math.max(0, m.a1hp - r.dmgArmor1);
+    m.a1hp = Math.max(0, m.a1hp - final);
     if (!m.a1hp) armorDrop(m, mi.armor1);
+    notifyDamageDone(m, 'body', final);
     return;
   }
-  m.hp -= r.dmgBody;
+  const final = r.dmgBody * partDamageMul(m, 'body');
+  m.hp -= final;
+  notifyDamageDone(m, 'body', final);
 }
 
 function grindDamage(m, r) {
   const hf = CFG.monster.hitFlash;
   const mi = INFO.monsters[m.type];
   m.hitT = hf;
-  m.hp -= r.dmgBody;
+  const bodyMul = partDamageMul(m, 'body');
+  const bodyDmg = r.dmgBody * bodyMul;
+  m.hp -= bodyDmg;
   if (m.a1hp) {
+    const armorDmg = r.dmgArmor1 * bodyMul;
     m.a1t = hf;
-    m.a1hp = Math.max(0, m.a1hp - r.dmgArmor1);
+    m.a1hp = Math.max(0, m.a1hp - armorDmg);
     if (!m.a1hp) armorDrop(m, mi.armor1);
+    notifyDamageDone(m, 'body', bodyDmg + armorDmg);
+  } else {
+    notifyDamageDone(m, 'body', bodyDmg);
   }
-  if (m.a2hp) {
-    m.a2t = hf;
-    m.a2hp = Math.max(0, m.a2hp - r.dmgArmor2);
-    if (!m.a2hp) armorDrop(m, mi.armor2);
-  }
+  if (m.a2hp) hurtArmor2(m, r.dmgArmor2);
 }
 
 function spawnMonster(row, key, wave, dest) {
@@ -494,6 +521,7 @@ function spawnMonster(row, key, wave, dest) {
   const mi = INFO.monsters[key];
   const m = { uid: ++state.monSeq, row, x: cellCenter(0, 9).x + randRange(0.2, 0.5) * CFG.grid.cw, hp: mi.hp, bleedT: 0, hitT: 0, a1t: 0, a2t: 0, type: key, wave, speed: randRange(mi.speedMin, mi.speedMax) };
   initArmor(m);
+  for (const hook of dlcHooks('monsterInit')) hook(m);
   (dest || state.monsters).push(m);
   return m;
 }
@@ -574,8 +602,10 @@ function beltCount(id) {
 }
 
 function beltWeight(id) {
+  const table = INFO.tracklist[state.slot].beltTable;
+  const base = table.find(e => e.id === id).weight;
+  if (table.length <= 3) return base;
   const cp = CFG.belt.countPenalty, pv = CFG.belt.penaltyValues, n = beltCount(id);
-  const base = INFO.tracklist[state.slot].beltTable.find(e => e.id === id).weight;
   const tier = n >= cp[1] ? pv[1] : n >= cp[0] ? pv[0] : base;
   const pen = state.beltLast === id ? Math.pow(CFG.belt.lastMul, state.beltLayers) : 1;
   return tier * pen;
@@ -671,7 +701,8 @@ HINT_RULES.lv12 = () => {
 };
 
 function isBigWave(w) {
-  return w % CFG.wave.bigEvery === 0;
+  if (w % CFG.wave.bigEvery === 0) return true;
+  return w === INFO.tracklist[state.slot].waves && state.slot !== 'lv11';
 }
 
 function randWaveGap() {
@@ -834,6 +865,25 @@ function uiRects() {
   };
 }
 
+const UNKNOWN_DLC_TEXT = '当前关卡的存档中含有未知的DLC内容';
+
+function unknownDlcRects() {
+  ctx.font = 'bold 40px sans-serif';
+  const tw = ctx.measureText(UNKNOWN_DLC_TEXT).width;
+  const pad = 60;
+  const bw = 260;
+  const gap = 30;
+  const panelW = Math.max(Math.ceil(tw) + pad * 2, bw * 2 + gap + pad * 2);
+  const panel = { x: (CFG.W - panelW) / 2, y: (CFG.H - 260) / 2, w: panelW, h: 260 };
+  const bx = (CFG.W - (bw * 2 + gap)) / 2;
+  const by = panel.y + 150;
+  return {
+    panel,
+    back: { x: bx, y: by, w: bw, h: 64 },
+    restart: { x: bx + bw + gap, y: by, w: bw, h: 64 },
+  };
+}
+
 function hasRunRecord(s) {
   if (s.story) return false;
   return s.clock > 0 || s.plants.length > 0 || s.monsters.length > 0 ||
@@ -846,7 +896,7 @@ function resetRun() {
   state.deaths = [];
   state.drops = [];
   state.ashes = [];
-  state.embers = [];
+  for (const hook of dlcHooks('stateReset')) hook(state);
   state.flash = null;
   state.reward = null;
   state.ceremony = null;
@@ -894,6 +944,7 @@ function resetRun() {
   state.selected = null;
   state.net = false;
   state.story = null;
+  state.unknownDlcAsk = false;
   state.debugBuf = '';
   state.debugWinUsed = false;
   bgm.currentTime = 0;
@@ -1036,7 +1087,9 @@ const STORY_SETUP = {
       const t = cells[i]; cells[i] = cells[j]; cells[j] = t;
       const cell = cells[i];
       const info = CARDS[ci].info;
-      state.plants.push({ row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
+      const p = { row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, atkTarget: null };
+      if (info.mech && info.mech.init) info.mech.init(p, info);
+      state.plants.push(p);
     }
   },
 };
@@ -1407,6 +1460,28 @@ function renderDeck() {
   const ru = uiRects();
   if (state.menuOpen) drawMenuPanel(ru);
   if (state.confirmRestart) drawConfirmPanel(ru);
+  if (picking && !state.menuOpen && !state.confirmRestart) {
+    const at = poolCard(ui, hov);
+    let tip = null;
+    if (at >= 0) {
+      const r = poolCellRect(ui, at);
+      tip = { cx: r.x + r.w / 2, top: r.y + r.h + 8, ci: at };
+    } else {
+      for (let i = 0; i < slotCount(); i++) {
+        const ci = state.deck[i];
+        if (ci === null || flying(ci)) continue;
+        const s = ui.slots(i);
+        if (inRect(state.mouse, s)) {
+          tip = { cx: s.x + s.w / 2, top: s.y + s.h + 8, ci };
+          break;
+        }
+      }
+    }
+    if (tip) {
+      const info = CARDS[tip.ci].info;
+      drawTip(tip.cx, tip.top, [info.name, info.desc]);
+    }
+  }
 }
 
 function deckClick(p) {
@@ -1452,6 +1527,13 @@ function deckHover() {
 
 function plantAt(row, col) {
   return state.plants.some(p => p.row === row && p.col === col);
+}
+
+function plantBlocks(p, m) {
+  for (const hook of dlcHooks('plantBlocks')) {
+    if (hook(p, m) === false) return false;
+  }
+  return true;
 }
 
 function plantAtPoint(x, y) {
@@ -1514,19 +1596,6 @@ function drawPartner(x, y, alpha, img, scale, flip, flashKey) {
   ctx.globalAlpha = 1;
 }
 
-function drawTalulah(p, cx, feetY) {
-  const A = ANIM_TALULAH;
-  const a = A.actions[p.anim.act];
-  const f = Math.min(a.frames - 1, Math.floor(p.anim.t * A.fps));
-  const img = imgs['tl_' + a.prefix + '_' + String(f).padStart(a.pad, '0')];
-  const k = A.drawH / A.actions.idle.rect[3] * CARDS[p.card].info.scale;
-  const dw = a.rect[2] * k;
-  const dh = a.rect[3] * k;
-  const dx = cx + CFG.talulah.dx - (a.anchor[0] - a.rect[0]) * k;
-  const dy = feetY - (a.anchor[1] - a.rect[1]) * k;
-  ctx.drawImage(img, dx, dy, dw, dh);
-}
-
 function drawXiba(p, cx, feetY) {
   const A = ANIM_XIBA;
   const info = CARDS[p.card].info;
@@ -1542,40 +1611,6 @@ function drawXiba(p, cx, feetY) {
     const a = A.actions.attack;
     const f = Math.min(a.frames - 1, Math.floor(p.dvT * A.fps));
     ctx.drawImage(imgs['xi_' + a.prefix + '_' + String(f).padStart(a.pad, '0')], x, y, w, h);
-  }
-}
-
-function drawTalulahBars(p) {
-  const b = CFG.talulah.bars;
-  const info = CARDS[p.card].info;
-  const sk = info.skill;
-  const c = cellCenter(p.row, p.col);
-  const x = c.x - b.w / 2;
-  const bottom = CFG.grid.y + (p.row + 1) * CFG.grid.ch - b.bottom;
-  const actT = sk.dur - p.durT;
-  const t8 = (sk.overWaves - 1) * sk.gap + sk.overGap;
-  let frac, color;
-  if (p.skPhase === 'act' && p.waveN >= sk.overWaves + 1) {
-    frac = 1 - (actT - t8) / (sk.dur - t8);
-    color = b.over;
-  } else if (p.skPhase === 'act') {
-    frac = 1 - actT / t8;
-    color = b.act;
-  } else {
-    frac = 1 - p.skT / sk.cd;
-    color = b.cd;
-  }
-  frac = Math.min(1, Math.max(0, frac));
-  const hpFrac = Math.max(0, p.hp) / info.hp;
-  const bars = [
-    { y: bottom - b.h * 2, frac: hpFrac, color: b.hp },
-    { y: bottom - b.h, frac, color },
-  ];
-  for (const r of bars) {
-    ctx.fillStyle = b.track;
-    ctx.fillRect(x, r.y, b.w, b.h);
-    ctx.fillStyle = r.color;
-    ctx.fillRect(x, r.y, b.w * r.frac, b.h);
   }
 }
 
@@ -2100,7 +2135,28 @@ function drawMeterIcon(im, ic, x, y) {
   ctx.drawImage(im, x - ic.pivot[0] * s, y - ic.pivot[1] * s, ic.src[0] * s, ic.h);
 }
 
+function renderUnknownDlcAsk() {
+  drawFieldBg(0);
+  drawGrid(CFG.grid);
+  if (typeof trans !== 'undefined' && trans) return;
+  const ur = unknownDlcRects();
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(0, 0, CFG.W, CFG.H);
+  drawPanel(ur.panel, true);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 40px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(UNKNOWN_DLC_TEXT, ur.panel.x + ur.panel.w / 2, ur.panel.y + 80);
+  drawButton(ur.back, '返回');
+  drawButton(ur.restart, '重新开始游戏');
+}
+
 function render() {
+  if (state.unknownDlcAsk) {
+    renderUnknownDlcAsk();
+    return;
+  }
   if (state.deckPhase && state.deckPhase !== 'count') {
     renderDeck();
     return;
@@ -2175,13 +2231,16 @@ function render() {
     }
     const fk = p.hitT > 0 ? 'ptn_' + card.key : null;
     if (card.info.charge) drawEmerge(img, s, c.x, feetY, emergeRatio(p), fk);
-    else if (card.key === 'talulah') drawTalulah(p, c.x, feetY);
+    else if (card.info.mech && card.info.mech.draw) card.info.mech.draw(p, c.x, feetY);
     else if (card.info.devour && p.dvPhase !== 'normal') drawXiba(p, c.x, feetY);
     else drawPartner(c.x, cy, 1, img, card.info.scale, card.info.flip, fk);
   }
 
   for (const m of state.monsters) drawMonster(m);
-  for (const p of state.plants) if (p.skPhase) drawTalulahBars(p);
+  for (const p of state.plants) {
+    const info = CARDS[p.card].info;
+    if (info.mech && info.mech.drawOverlay) info.mech.drawOverlay(p);
+  }
 
   for (const f of state.drops) drawDrop(f);
   for (const c of state.deaths) drawCorpse(c);
@@ -2194,13 +2253,7 @@ function render() {
 
   const bs = CFG.bulletSize;
   for (const b of state.bullets) ctx.drawImage(imgs[b.type] || imgs.tap, b.x - bs / 2, b.y - bs / 2, bs, bs);
-  const es = CFG.talulah.emberSize;
-  for (const e of state.embers) {
-    const img = imgs.talulah_ember;
-    const w = es * img.width / img.height;
-    const cy = cellCenter(e.row, 0).y;
-    ctx.drawImage(img, e.x - w / 2, cy - es / 2, w, es);
-  }
+  for (const hook of dlcHooks('worldDraw')) hook(state);
   for (const b of state.balls) drawBall(b);
 
   const ms = milkSize();
@@ -2379,6 +2432,15 @@ function render() {
 }
 
 function testHover() {
+  if (state.unknownDlcAsk) {
+    if (typeof trans !== 'undefined' && trans) {
+      canvas.style.cursor = 'default';
+      return;
+    }
+    const ur = unknownDlcRects();
+    canvas.style.cursor = inRect(state.mouse, ur.back) || inRect(state.mouse, ur.restart) ? 'pointer' : 'default';
+    return;
+  }
   if (state.ceremony) {
     canvas.style.cursor = 'default';
     return;
@@ -2400,8 +2462,42 @@ function testHover() {
 }
 
 function testClick(p) {
-  const ui = uiRects();
   if (state.loading) return;
+  if (state.unknownDlcAsk) {
+    if (typeof trans !== 'undefined' && trans) return;
+    const ur = unknownDlcRects();
+    if (inRect(p, ur.back)) {
+      transPlay(() => {
+        state.scene = 'menu';
+        playMenuBgm();
+        state.unknownDlcAsk = false;
+        state.resumeAsk = false;
+        state.menuOpen = false;
+        state.confirmRestart = false;
+        state.loading = false;
+        state.result = null;
+        state.story = null;
+        state.deckPhase = null;
+        bgm.pause();
+        endBgm.pause();
+        stopPickMusic();
+      });
+    } else if (inRect(p, ur.restart)) {
+      transPlay(() => {
+        endBgm.pause();
+        resetRun();
+        state.unknownDlcAsk = false;
+        state.resumeAsk = false;
+        state.menuOpen = false;
+        state.confirmRestart = false;
+        state.loading = false;
+        writeRun();
+        beginRun();
+      });
+    }
+    return;
+  }
+  const ui = uiRects();
   if (state.deckPhase && !state.menuOpen) {
     deckClick(p);
     return;
@@ -2550,7 +2646,12 @@ function testClick(p) {
     if (canPlant(cell)) {
       const ci = cardBySlotId(state.belt[state.beltSel].id);
       const info = CARDS[ci].info;
-      if (info.roll) spawnBall(ci, cell); else state.plants.push({ row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, dvPhase: info.devour ? 'normal' : null, dvT: 0, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
+      if (info.roll) spawnBall(ci, cell);
+      else {
+        const p = { row: cell.row, col: cell.col, card: ci, atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, dvPhase: info.devour ? 'normal' : null, dvT: 0, atkTarget: null };
+        if (info.mech && info.mech.init) info.mech.init(p, info);
+        state.plants.push(p);
+      }
       state.placeTimes.push(state.clock);
       if (state.placeTimes.length === 1) showHint('做的不错！', 3);
       else if (state.placeTimes.length === 2) showHint('别让中二企鹅到达7sRef！', 3);
@@ -2581,7 +2682,9 @@ function testClick(p) {
         state.milkShown = state.milk;
       }
     }
-    state.plants.push({ row: cell.row, col: cell.col, card: state.deck[state.selected], atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, dvPhase: info.devour ? 'normal' : null, dvT: 0, skPhase: info.skill ? 'cd' : null, skT: info.skill ? info.skill.firstCd : 0, durT: 0, emberT: 0, waveN: 0, atkTarget: null, anim: info.skill ? { act: 'start', t: 0 } : null });
+    const p = { row: cell.row, col: cell.col, card: state.deck[state.selected], atkT: info.bullet ? randAtk(info) : 0, prodT: info.produce ? randRange(info.produce.firstMin, info.produce.firstMax) : 0, lifeT: info.life || 0, placeT: 0, armT: 0, hitT: 0, hp: info.hp, dvPhase: info.devour ? 'normal' : null, dvT: 0, atkTarget: null };
+    if (info.mech && info.mech.init) info.mech.init(p, info);
+    state.plants.push(p);
     state.placeTimes.push(state.clock);
     if (state.placeTimes.length === 1) showHint('做的不错！', 3);
     else if (state.placeTimes.length === 2) showHint('别让中二企鹅到达7sRef！', 3);
@@ -2591,6 +2694,7 @@ function testClick(p) {
 }
 
 function testKey(e) {
+  if (state.unknownDlcAsk) return;
   if (state.deckPhase) return;
   if (e.key === 'Escape') {
     state.selected = null;
@@ -2640,99 +2744,11 @@ function gateOpen(spec) {
   return at !== undefined && state.clock >= at + spec.delay;
 }
 
-function talulahTarget(p) {
-  const g = CFG.grid;
-  const rx = g.x + p.col * g.cw;
-  const rw = g.cw * 2;
-  const ry = g.y + p.row * g.ch;
-  let best = null;
-  for (const m of state.monsters) {
-    if (m.row !== p.row) continue;
-    const hb = hitBox(m);
-    if (hb.x - hb.w / 2 < rx + rw && hb.x + hb.w / 2 > rx && hb.y - hb.h / 2 < ry + g.ch && hb.y + hb.h / 2 > ry) {
-      if (!best || m.x < best.x) best = m;
-    }
-  }
-  return best;
-}
-
-function spawnEmberWave(p, info) {
-  const sk = info.skill;
-  const over = p.waveN > sk.overWaves;
-  const rows = [];
-  if (over || CFG.rows < sk.rows) {
-    for (let r = 0; r < CFG.rows; r++) rows.push(r);
-  } else {
-    const start = Math.min(Math.max(p.row - 1, 0), CFG.rows - sk.rows);
-    for (let r = start; r < start + sk.rows; r++) rows.push(r);
-  }
-  const wave = { hits: new Set() };
-  const dmg = info.atk * sk.atkMul * sk.skillRate;
-  for (const r of rows) state.embers.push({ row: r, x: sk.spawnX, dmg, wave });
-}
-
-function stepAnim(p, dt) {
-  const A = ANIM_TALULAH;
-  const a = A.actions[p.anim.act];
-  p.anim.t += dt;
-  const dur = a.frames / A.fps;
-  if (p.anim.act === 'idle' || p.anim.act === 'loop') {
-    while (p.anim.t >= dur) p.anim.t -= dur;
-    return;
-  }
-  if (p.anim.t >= dur) {
-    if (p.anim.act === 'start') p.anim = { act: 'idle', t: 0 };
-    else if (p.anim.act === 'attack') {
-      const t = p.skPhase === 'cd' ? talulahTarget(p) : null;
-      p.atkTarget = t;
-      p.anim = t ? { act: 'attack', t: 0 } : { act: 'idle', t: 0 };
-    }
-    else if (p.anim.act === 'begin') p.anim = { act: 'loop', t: 0 };
-    else if (p.anim.act === 'end') { p.anim = { act: 'idle', t: 0 }; p.skPhase = 'cd'; }
-  }
-}
-
-function stepSkill(p, info, dt) {
-  const sk = info.skill;
-  const A = ANIM_TALULAH;
-  if (p.skPhase === 'cd' || p.skPhase === 'end') p.skT -= dt;
-  if (p.skPhase === 'cd' && p.skT <= 0 && (p.anim.act === 'idle' || p.anim.act === 'attack')) {
-    p.skPhase = 'act';
-    p.durT = sk.dur;
-    p.emberT = 0;
-    p.waveN = 0;
-    p.atkTarget = null;
-    p.anim = { act: 'begin', t: 0 };
-  }
-  if (p.skPhase === 'act') {
-    p.durT -= dt;
-    if (p.durT <= 0) {
-      p.skPhase = 'end';
-      p.skT = sk.cd;
-      p.anim = { act: 'end', t: 0 };
-    } else {
-      p.emberT -= dt;
-      while (p.emberT <= 0) {
-        p.waveN++;
-        spawnEmberWave(p, info);
-        p.emberT += (p.waveN + 1 > sk.overWaves) ? sk.overGap : sk.gap;
-      }
-    }
-  }
-  if (p.skPhase === 'cd' && (p.anim.act === 'idle' || p.anim.act === 'attack')) {
-    if (p.anim.act === 'idle') {
-      const t = talulahTarget(p);
-      if (t) { p.atkTarget = t; p.anim = { act: 'attack', t: 0 }; }
-    } else {
-      const hf = A.actions.attack.hitFrame - 1;
-      const f0 = Math.floor(p.anim.t * A.fps);
-      const f1 = Math.floor((p.anim.t + dt) * A.fps);
-      if (f0 < hf && f1 >= hf && p.atkTarget && state.monsters.includes(p.atkTarget)) {
-        hurtBody(p.atkTarget, info.atk * info.atkRate);
-      }
-    }
-  }
-  stepAnim(p, dt);
+function cardGateOpen(spec) {
+  if (!spec || state.wave > 0) return true;
+  let n = 0;
+  for (const p of state.plants) if (CARDS[p.card].key === spec.key) n++;
+  return n >= spec.count && state.clock >= state.lastSpawn + state.waveGap + spec.delay;
 }
 
 function canDevour(m) {
@@ -2798,7 +2814,7 @@ function updateGame(raw) {
   state.bgmAt = bgm.currentTime;
   const lv = INFO.tracklist[state.slot];
   const stopped = !!(state.reward || state.ceremony);
-  if (!state.opts.noNatural && state.wave < lv.waves && state.spawnQueue.length === 0 && state.clock - state.lastSpawn > state.waveGap && gateOpen(lv.spawnGate)) {
+  if (!state.opts.noNatural && state.wave < lv.waves && state.spawnQueue.length === 0 && state.clock - state.lastSpawn > state.waveGap && gateOpen(lv.spawnGate) && cardGateOpen(lv.spawnCardGate)) {
     state.lastSpawn = state.clock;
     state.wave++;
     state.waveGap = randWaveGap();
@@ -2879,7 +2895,7 @@ function updateGame(raw) {
       if (m.eat) m.frozen = true;
       m.eat = null;
     } else {
-      m.eat = state.plants.find(p => p.row === m.row && p.col === col) || null;
+      m.eat = state.plants.find(p => p.row === m.row && p.col === col && plantBlocks(p, m)) || null;
     }
     if (m.eat) {
       if (m.eatT === undefined) {
@@ -2984,7 +3000,7 @@ function updateGame(raw) {
   }
   for (const p of state.plants) {
     const info = CARDS[p.card].info;
-    if (info.skill) stepSkill(p, info, dt);
+    if (info.mech && info.mech.step) info.mech.step(p, info, dt);
     else if (info.devour) stepDevour(p, info, dt);
   }
   for (const b of state.bullets) b.x += b.speed * CFG.grid.cw * dt;
@@ -2998,9 +3014,7 @@ function updateGame(raw) {
     }
     if (hit) {
       if (kind === 2) {
-        hit.a2t = CFG.monster.hitFlash;
-        hit.a2hp = Math.max(0, hit.a2hp - b.dmg);
-        if (!hit.a2hp) armorDrop(hit, INFO.monsters[hit.type].armor2);
+        hurtArmor2(hit, b.dmg);
       } else {
         hurtBody(hit, b.dmg);
         if (b.slow) hit.slow = Math.max(hit.slow || 0, b.slow);
@@ -3011,36 +3025,7 @@ function updateGame(raw) {
     }
   }
 
-  const esk = INFO.cards.talulah.skill;
-  for (const e of state.embers) e.x += CFG.grid.cw * esk.speed * dt;
-  for (let i = state.embers.length - 1; i >= 0; i--) {
-    const e = state.embers[i];
-    let direct = null;
-    for (const m of state.monsters) if (armor2Hit(m, e)) { direct = m; break; }
-    if (direct) {
-      const dmg = e.wave.hits.has(direct.uid) ? e.dmg * esk.chip : e.dmg;
-      e.wave.hits.add(direct.uid);
-      direct.a2t = CFG.monster.hitFlash;
-      direct.a2hp = Math.max(0, direct.a2hp - dmg);
-      if (!direct.a2hp) armorDrop(direct, INFO.monsters[direct.type].armor2);
-      state.embers.splice(i, 1);
-      continue;
-    }
-    let trig = false;
-    for (const m of state.monsters) if (bodyHit(m, e)) { trig = true; break; }
-    if (trig) {
-      for (const m of state.monsters) {
-        if (Math.abs(m.x - e.x) <= CFG.grid.cw * esk.radius && Math.abs(m.row - e.row) <= 1) {
-          const dmg = e.wave.hits.has(m.uid) ? e.dmg * esk.chip : e.dmg;
-          e.wave.hits.add(m.uid);
-          hurtArea(m, dmg, false);
-        }
-      }
-      state.embers.splice(i, 1);
-      continue;
-    }
-    if (e.x > CFG.W + 60) state.embers.splice(i, 1);
-  }
+  for (const hook of dlcHooks('worldStep')) hook(state, dt);
 
   for (let i = state.balls.length - 1; i >= 0; i--) {
     const b = state.balls[i];
@@ -3097,7 +3082,9 @@ function updateGame(raw) {
       m.bleedT += dt;
       while (m.bleedT >= CFG.monster.bleedGap) {
         m.bleedT -= CFG.monster.bleedGap;
-        m.hp -= CFG.monster.bleedDmg;
+        const bd = CFG.monster.bleedDmg * partDamageMul(m, 'body');
+        m.hp -= bd;
+        notifyDamageDone(m, 'body', bd);
       }
     }
   }
@@ -3139,7 +3126,7 @@ function updateGame(raw) {
   resultCheck();
   rewardCheck();
   if (state.ceremony) {
-    state.ceremony.t += dt;
+    state.ceremony.t += raw;
     if (state.ceremony.t >= CFG.reward.cer.dur) {
       const key = state.ceremony.key, slot = state.slot;
       resetRun();

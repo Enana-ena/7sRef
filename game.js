@@ -37,20 +37,19 @@ const CFG = {
     page: {
       charaLeft: 'images/others/chara-left.png',
       charaRight: 'images/others/chara-right.png',
-      panel: { w: 900, h: 780, fill: 'rgba(70,50,25,0.65)', border: 'rgba(255,255,255,0.5)', borderW: 2, r: 24 },
-      topFont: 44, topDy: 70, imgH: 460, imgDy: 330, descFont: 32, descDy: 600,
-      btn: { w: 320, h: 64, dy: 680 },
+      panel: { w: 900, h: 840, fill: 'rgba(70,50,25,0.65)', border: 'rgba(255,255,255,0.5)', borderW: 2, r: 24 },
+      topFont: 44, topDy: 70, imgH: 460, imgDy: 330, nameFont: 32, nameDy: 605, descFont: 32, descDy: 660,
+      btn: { w: 320, h: 64, dy: 740 },
       advTop: '有新的旅行伙伴加入了哟~', advBtn: '下一关', testBtn: '返回',
     },
     note: { img: 'images/others/Note.png', w: 1100, cy: 520, font: 64, color: '#000000', btnY: 930, fadeOut: 0.2, blackIn: 1, fadeIn: 1 },
   },
   artPad: { 'images/enemies/enm_chunipenguin.png': [58, 0, 101, 36] },
   bulletSize: 64,
-  talulah: { emberImg: 'images/partners/ptn_らん_red.png', emberSize: 96, dx: 40, bars: { w: 160, h: 8, bottom: 2, track: 'rgba(0,0,0,0.55)', hp: '#8cbaff', cd: '#2ec4b6', act: '#ff9f1c', over: '#9b1b1b' } },
   hitDist: 40,
   bulletSpread: 40,
   footMargin: 12,
-  milk: { size: 120, hitPad: 55, fallSpeed: 80, life: 20, fade: 1.2, dropBase: 4250, dropStep: 100, dropCap: 9500, dropRand: 2750, flySpeed: 2400, flyWait: 0.2, arc: { dur: 0.9, h: 150, spread: 70 }, halo: { radius: 0.7, alpha: 0.30, color: '255,255,255' } },
+  milk: { size: 120, hitPad: 55, fallSpeed: 80, life: 20, fade: 1.2, dropBase: 4250, dropStep: 100, dropCap: 9500, dropRand: 2750, flySpeed: 2400, flyWait: 0.2, arc: { dur: 0.9, h: 150, spread: 70 }, halo: { radius: 0.7, alpha: 0.30, color: '255,215,0' } },
   glow: { time: 1, radius: 0.8, alpha: 0.8, color: '255,225,120' },
   shadow: { color: '0,0,0', alpha: 0.22, squash: 0.22, partner: 0.66, monster: 0.7, gmilk: 0.6, milk: 0.5, bullet: 0.45 },
   deck: { cam: 1400, hold: 1.5, panIn: 1.5, settle: 1, panOut: 1.5, rise: 0.3, fly: 0.18, shift: 0.12, minShow: 5, showPad: 150, showGap: 230, count: 5, milkAt: 1, milkStep: 0.1, milkPan: 0.1, marks: [['3', 2.5, 0.5], ['2', 3, 0.5], ['1', 3.5, 0.5], ['START!', 4, 1]], panel: { x: 40, y: 240, w: 760 }, pool: { rows: 6, cols: 8, w: 76, h: 122, gapX: 12, gapY: 8 } },
@@ -58,15 +57,6 @@ const CFG = {
   banner: { font: 120, color: '#ff4a4a', fade: 0.4, bigHold: 5, lastHold: 1, outline: 8, outlineColor: '#000' },
   pickMusic: { src: 'sounds/Choose Your Seeds.mp3', loopAt: 18 },
   themes: {
-    PRiSM: {
-      title: 'Themes/PRiSM/title-PRiSM.mp3',
-      enter: 'Themes/PRiSM/enter-PRiSM.mp3',
-      clear: 'Themes/PRiSM/clear-PRiSM.mp3',
-      end: 'Themes/PRiSM/end-PRiSM.mp3',
-      logo: 'Themes/PRiSM/logo-PRiSM.png',
-      bg: 'Themes/PRiSM/bg-PRiSM.png',
-      trans: 'Themes/PRiSM/trans-PRiSM.webm',
-    },
     CiRCLE: {
       title: 'Themes/CiRCLE/title-CiRCLE.mp3',
       enter: 'Themes/CiRCLE/enter-CiRCLE.mp3',
@@ -75,33 +65,6 @@ const CFG = {
       logo: 'Themes/CiRCLE/logo-CiRCLE.png',
       bg: 'Themes/CiRCLE/bg-CiRCLE.png',
       trans: 'Themes/CiRCLE/trans-CiRCLE.webm',
-    },
-    BUDDiES: {
-      title: 'Themes/BUDDiES/title-BUDDiES.mp3',
-      enter: 'Themes/BUDDiES/enter-BUDDiES.mp3',
-      clear: 'Themes/BUDDiES/clear-BUDDiES.mp3',
-      end: 'Themes/BUDDiES/end-BUDDiES.mp3',
-      logo: 'Themes/BUDDiES/logo-BUDDiES.png',
-      bg: 'Themes/BUDDiES/bg-BUDDiES.png',
-      trans: 'Themes/BUDDiES/trans-BUDDiES.webm',
-    },
-    FESTiVAL: {
-      title: 'Themes/FESTiVAL/title-FESTiVAL.mp3',
-      enter: 'Themes/FESTiVAL/enter-FESTiVAL.mp3',
-      clear: 'Themes/FESTiVAL/clear-FESTiVAL.mp3',
-      end: 'Themes/FESTiVAL/end-FESTiVAL.mp3',
-      logo: 'Themes/FESTiVAL/logo-FESTiVAL.png',
-      bg: 'Themes/FESTiVAL/bg-FESTiVAL.png',
-      trans: 'Themes/FESTiVAL/trans-FESTiVAL.webm',
-    },
-    UNiVERSE: {
-      title: 'Themes/UNiVERSE/title-UNiVERSE.mp3',
-      enter: 'Themes/UNiVERSE/enter-UNiVERSE.mp3',
-      clear: 'Themes/UNiVERSE/clear-UNiVERSE.mp3',
-      end: 'Themes/UNiVERSE/end-UNiVERSE.mp3',
-      logo: 'Themes/UNiVERSE/logo-UNiVERSE.png',
-      bg: 'Themes/UNiVERSE/bg-UNiVERSE.png',
-      trans: 'Themes/UNiVERSE/trans-UNiVERSE.webm',
     },
   },
   splash: {
@@ -123,6 +86,17 @@ const CFG = {
   bgBlur: 12,
 };
 CFG.grid.x = CFG.W - CFG.visibleCols * CFG.grid.cw;
+
+for (const def of dlcHooks('themes')) {
+  const name = def && def.name;
+  if (typeof name !== 'string' || !name || CFG.themes[name]) continue;
+  CFG.themes[name] = def;
+  if (!THEME_NAMES.includes(name)) THEME_NAMES.push(name);
+}
+if (!THEME_NAMES.includes(SETTINGS.theme)) {
+  SETTINGS.theme = THEME_DEFAULT;
+  writeSettings();
+}
 
 const CARDS = Object.keys(INFO.cards).map(key => ({ key, info: INFO.cards[key] }));
 const CARDS_BY_ID = {};
@@ -185,7 +159,7 @@ function levelFirstGap(key) {
 }
 
 function makeRun(key) {
-  return {
+  const run = {
     slot: key,
     scene: 'menu',
     notice: false,
@@ -214,7 +188,6 @@ function makeRun(key) {
     deaths: [],
     drops: [],
     ashes: [],
-    embers: [],
     flash: null,
     reward: null,
     ceremony: null,
@@ -230,6 +203,7 @@ function makeRun(key) {
     menuOpen: false,
     confirmRestart: false,
     resumeAsk: false,
+    unknownDlcAsk: false,
     result: null,
     loading: false,
     clock: 0,
@@ -254,9 +228,12 @@ function makeRun(key) {
     debugBuf: '',
     debugWinUsed: false,
   };
+  for (const hook of dlcHooks('stateInit')) hook(run);
+  return run;
 }
 
-const SLOTS = { test1: makeRun('test1'), test2: makeRun('test2'), lv11: makeRun('lv11'), lv12: makeRun('lv12'), lv13: makeRun('lv13'), lv14: makeRun('lv14'), lv15: makeRun('lv15'), lv16: makeRun('lv16'), lv17: makeRun('lv17'), lv18: makeRun('lv18'), lv19: makeRun('lv19'), lv110: makeRun('lv110'), test3: makeRun('test3'), test4: makeRun('test4') };
+const SLOTS = {};
+for (const key of Object.keys(INFO.tracklist)) SLOTS[key] = makeRun(key);
 
 let state = SLOTS.test1;
 
@@ -413,11 +390,39 @@ function enterRun(key) {
   slot.debugWinUsed = false;
   if (INFO.tracklist[key].test !== true) { slot.opts.noNatural = false; slot.opts.noCool = false; }
   slot.ceremony = null;
+  slot.unknownDlcAsk = false;
   slot.loading = true;
-  loadRun(key).then(() => {
+  loadRun(key).then(status => {
     slot.loading = false;
+    if (status === 'unknownDlc') {
+      slot.resumeAsk = false;
+      slot.menuOpen = false;
+      slot.confirmRestart = false;
+      slot.result = null;
+      slot.story = null;
+      slot.deckPhase = null;
+      slot.ceremony = null;
+      slot.selected = null;
+      slot.net = false;
+      slot.beltSel = -1;
+      slot.debugBuf = '';
+      slot.lineup = [];
+      slot.flights = [];
+      slot.rmb = false;
+      slot.unknownDlcAsk = true;
+      bgm.pause();
+      stopPickMusic();
+      bgm = musicFor(levelBgm(key));
+      bgm.pause();
+      return;
+    }
     bgm = musicFor(levelBgm(key));
     seekMusic(bgm, slot.bgmAt);
+    if (status === 'empty') {
+      resetRun();
+      beginRun();
+      return;
+    }
     if (hasRunRecord(slot)) {
       slot.resumeAsk = true;
       return;
@@ -508,6 +513,7 @@ canvas.addEventListener('click', e => {
 
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
+  if (state.scene === 'game' && state.unknownDlcAsk) return;
   if (state.ceremony) return;
   state.selected = null;
   state.beltSel = -1;
@@ -515,6 +521,7 @@ canvas.addEventListener('contextmenu', e => {
 });
 
 canvas.addEventListener('mousedown', e => {
+  if (state.scene === 'game' && state.unknownDlcAsk) return;
   if (e.button === 2) state.rmb = true;
   if (e.button === 0) {
     const p = toLocal(e);
@@ -588,6 +595,12 @@ function loop(t) {
     requestAnimationFrame(loop);
     return;
   }
+  if (state.unknownDlcAsk) {
+    render();
+    drawTrans();
+    requestAnimationFrame(loop);
+    return;
+  }
   if (state.deckPhase) {
     if (!tf) updateDeck(raw);
     render();
@@ -635,13 +648,6 @@ function loadAllAssets() {
     ...CARDS.map(c => loadImage('ptn_' + c.key, c.info.ptnImg)),
     ...CARDS.filter(c => c.info.effect).map(c => loadImage('eff_' + c.key, c.info.effect.img)),
     ...CARDS.filter(c => c.info.place).map(c => loadImage('plc_' + c.key, c.info.place.img)),
-    ...Object.keys(ANIM_TALULAH.actions).flatMap(k => {
-      const a = ANIM_TALULAH.actions[k];
-      return Array.from({ length: a.frames }, (_, i) => {
-        const n = a.prefix + '_' + String(i).padStart(a.pad, '0');
-        return loadImage('tl_' + n, ANIM_TALULAH.dir + n + '.png');
-      });
-    }),
     ...Object.keys(ANIM_XIBA.actions).flatMap(k => {
       const a = ANIM_XIBA.actions[k];
       return Array.from({ length: a.frames }, (_, i) => {
@@ -649,7 +655,7 @@ function loadAllAssets() {
         return loadImage('xi_' + n, ANIM_XIBA.dir + n + '.png');
       });
     }),
-    loadImage('talulah_ember', CFG.talulah.emberImg),
+    ...dlcHooks('assets').map(a => loadImage(a.name, a.src)),
     ...Object.keys(INFO.cutscenes).map(k => loadImage('cut_' + k, INFO.cutscenes[k].img)),
   ]).then(() => {
     for (const s of Object.values(SLOTS)) {
