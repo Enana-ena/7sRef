@@ -267,6 +267,14 @@ function themeAssets(name) {
   return CFG.themes[name] || CFG.themes[THEME_DEFAULT];
 }
 
+function preloadThemeAudio(name) {
+  const th = themeAssets(name);
+  musicFor(th.title).loop = false;
+  musicFor(th.enter);
+  musicFor(th.clear);
+  musicFor(th.end).loop = false;
+}
+
 function bindThemeAudio() {
   const th = themeAssets(SETTINGS.theme);
   titleBgm = musicFor(th.title);
@@ -315,13 +323,6 @@ function stopPickMusic() {
 }
 
 for (const src of [INFO.bgm, ...Object.values(INFO.tracklist).map(l => l.bgm), CFG.pickMusic.src]) musicFor(src);
-for (const name of THEME_NAMES) {
-  const th = themeAssets(name);
-  musicFor(th.title).loop = false;
-  musicFor(th.enter);
-  musicFor(th.clear);
-  musicFor(th.end).loop = false;
-}
 bindThemeAudio();
 applyVolume();
 
@@ -341,6 +342,102 @@ function stopThemeMusic() {
       if (a) a.pause();
     }
   }
+}
+
+let rhythmResumeAudio = [];
+let rhythmScriptLoading = false;
+let rhythmLoadError = '';
+
+function rhythmPauseCoreAudio() {
+  rhythmResumeAudio = [];
+  pendingMusic = null;
+  const set = new Set();
+  for (const a of Object.values(MUSIC)) if (a && !a.paused) set.add(a);
+  if (pickBgm && !pickBgm.paused) set.add(pickBgm);
+  if (winMusic && !winMusic.paused) set.add(winMusic);
+  for (const a of set) {
+    rhythmResumeAudio.push(a);
+    a.pause();
+  }
+}
+
+function rhythmResumeCoreAudio() {
+  const list = rhythmResumeAudio;
+  rhythmResumeAudio = [];
+  for (const a of list) {
+    if (a && a.paused) playMusic(a);
+  }
+}
+
+function enterRhythmGame() {
+  if (state.scene === 'rhythm') return;
+  state.scene = 'rhythm';
+  rhythmLoadError = '';
+  if (typeof rhythmEnter === 'function') {
+    rhythmScriptLoading = false;
+    rhythmEnter();
+    return;
+  }
+  if (rhythmScriptLoading) return;
+  rhythmScriptLoading = true;
+  const s = document.createElement('script');
+  s.src = 'dlc/RhythmGame/main.js';
+  s.onload = () => {
+    rhythmScriptLoading = false;
+    if (state.scene !== 'rhythm') return;
+    if (typeof rhythmEnter === 'function') rhythmEnter();
+    else rhythmLoadError = '音游脚本缺少 rhythmEnter() 入口';
+  };
+  s.onerror = () => {
+    rhythmScriptLoading = false;
+    rhythmLoadError = '音游脚本加载失败：dlc/RhythmGame/main.js';
+  };
+  document.body.appendChild(s);
+}
+
+function rhythmExitToMenu() {
+  if (typeof rhythmShutdown === 'function') {
+    try { rhythmShutdown(); } catch (e) { console.error(e); }
+  }
+  rhythmScriptLoading = false;
+  rhythmLoadError = '';
+  state.scene = 'menu';
+  rhythmResumeCoreAudio();
+}
+
+function rhythmFallbackRects() {
+  const panel = { x: (CFG.W - 760) / 2, y: (CFG.H - 280) / 2, w: 760, h: 280 };
+  return { panel, back: { x: (CFG.W - 320) / 2, y: panel.y + 190, w: 320, h: 64 } };
+}
+
+function renderRhythmFallback() {
+  const bg = imgs['theme_bg_' + SETTINGS.theme] || imgs.bg;
+  if (bg) {
+    const bl = CFG.bgBlur;
+    ctx.save();
+    ctx.filter = 'blur(' + bl + 'px)';
+    ctx.drawImage(bg, -bl, -bl, CFG.W + bl * 2, CFG.H + bl * 2);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#1b2230';
+    ctx.fillRect(0, 0, CFG.W, CFG.H);
+  }
+  const m = rhythmFallbackRects();
+  drawPanel(m.panel);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 54px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('音游', CFG.W / 2, m.panel.y + 70);
+  ctx.font = rhythmLoadError ? '28px sans-serif' : '30px sans-serif';
+  ctx.fillStyle = rhythmLoadError ? '#ffb3b3' : '#fff';
+  ctx.fillText(rhythmLoadError || '正在加载音游...', CFG.W / 2, m.panel.y + 142);
+  if (rhythmLoadError) drawButton(m.back, '返回主菜单');
+}
+
+function rhythmFallbackClick(p) {
+  if (!rhythmLoadError) return;
+  if (inRect(p, rhythmFallbackRects().back)) rhythmExitToMenu();
 }
 
 function stopAllAudio() {
@@ -363,6 +460,7 @@ function applyTheme(name) {
 
 function startThemeSwitch(name) {
   stopThemeMusic();
+  preloadThemeAudio(name);
   transPlay(() => applyTheme(name), name);
 }
 
@@ -495,6 +593,10 @@ function drawTip(cx, top, lines) {
 
 canvas.addEventListener('mousemove', e => {
   state.mouse = toLocal(e);
+  if (state.scene === 'rhythm') {
+    if (typeof rhythmHover === 'function') rhythmHover(); else canvas.style.cursor = 'default';
+    return;
+  }
   if (state.scene === 'menu') menuVolMove(state.mouse);
   else if (state.scene === 'game') testVolMove(state.mouse);
   if (state.scene === 'splash') splashHover(); else if (state.scene === 'menu') menuHover(); else if (state.scene === 'testlist') listHover(); else if (state.scene === 'reward') rewardHover(); else testHover();
@@ -508,11 +610,16 @@ canvas.addEventListener('click', e => {
   }
   if (trans) return;
   const p = toLocal(e);
+  if (state.scene === 'rhythm') {
+    if (typeof rhythmClick === 'function') rhythmClick(p); else rhythmFallbackClick(p);
+    return;
+  }
   if (state.scene === 'splash') splashClick(); else if (state.scene === 'menu') menuClick(p); else if (state.scene === 'testlist') listClick(p); else if (state.scene === 'reward') rewardClick(p); else testClick(p);
 });
 
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
+  if (state.scene === 'rhythm') return;
   if (state.scene === 'game' && state.unknownDlcAsk) return;
   if (state.ceremony) return;
   state.selected = null;
@@ -521,6 +628,13 @@ canvas.addEventListener('contextmenu', e => {
 });
 
 canvas.addEventListener('mousedown', e => {
+  if (state.scene === 'rhythm') {
+    if (e.button === 0) {
+      const p = toLocal(e);
+      if (typeof rhythmMouseDown === 'function') rhythmMouseDown(p);
+    }
+    return;
+  }
   if (state.scene === 'game' && state.unknownDlcAsk) return;
   if (e.button === 2) state.rmb = true;
   if (e.button === 0) {
@@ -530,6 +644,10 @@ canvas.addEventListener('mousedown', e => {
   }
 });
 window.addEventListener('mouseup', e => {
+  if (state.scene === 'rhythm') {
+    if (e.button === 0 && typeof rhythmMouseUp === 'function') rhythmMouseUp();
+    return;
+  }
   if (e.button === 2) state.rmb = false;
   if (e.button === 0) {
     menuVolUp();
@@ -538,9 +656,19 @@ window.addEventListener('mouseup', e => {
 });
 
 window.addEventListener('keydown', e => {
+  if (state.scene === 'rhythm') {
+    if (trans) return;
+    if (typeof rhythmKeyDown === 'function') rhythmKeyDown(e);
+    return;
+  }
   if (state.scene !== 'game') return;
   if (trans) return;
   testKey(e);
+});
+
+window.addEventListener('keyup', e => {
+  if (state.scene !== 'rhythm') return;
+  if (typeof rhythmKeyUp === 'function') rhythmKeyUp(e);
 });
 
 let bgmTimer = null;
@@ -584,6 +712,13 @@ function loop(t) {
   }
   if (state.scene === 'testlist') {
     renderTestList();
+    drawTrans();
+    requestAnimationFrame(loop);
+    return;
+  }
+  if (state.scene === 'rhythm') {
+    if (typeof rhythmUpdate === 'function') rhythmUpdate(raw);
+    if (typeof rhythmRender === 'function') rhythmRender(); else renderRhythmFallback();
     drawTrans();
     requestAnimationFrame(loop);
     return;

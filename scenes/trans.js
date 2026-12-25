@@ -26,22 +26,31 @@ function transReady() {
   return !!transVid && transVid.readyState >= 2;
 }
 
-function transPlay(fn, themeName) {
+function transPlay(fn, themeName, ready) {
+  const hasReady = !!(ready && typeof ready.then === 'function');
+  const waitReady = () => {
+    if (hasReady) ready.then(fn, fn);
+    else fn();
+  };
   const v = themeName ? transVids[themeName] : transVid;
-  if (!v || v.__failed || v.error) { fn(); return; }
-  const t = { t: 0, fired: false, fn: fn, vid: v, started: false, tryStart: null, cancelWait: null };
+  if (!v || v.__failed || v.error) { waitReady(); return; }
+  const t = { t: 0, fired: false, fn: fn, vid: v, started: false, tryStart: null, cancelWait: null, ready: !hasReady, waitReady: waitReady };
+  if (hasReady) {
+    const markReady = () => { t.ready = true; };
+    ready.then(markReady, markReady);
+  }
   trans = t;
   const start = () => {
     if (trans !== t) return;
     if (t.cancelWait) t.cancelWait();
-    if (v.__failed || v.error) { trans = null; fn(); return; }
+    if (v.__failed || v.error) { trans = null; waitReady(); return; }
     t.started = true;
     v.currentTime = 0;
     let p;
-    try { p = v.play(); } catch (e) { trans = null; fn(); return; }
+    try { p = v.play(); } catch (e) { trans = null; waitReady(); return; }
     if (p && p.catch) p.catch(() => {
       if (trans === t) trans = null;
-      fn();
+      waitReady();
     });
   };
   t.tryStart = start;
@@ -50,7 +59,7 @@ function transPlay(fn, themeName) {
   const onFail = () => {
     if (t.cancelWait) t.cancelWait();
     if (trans === t) trans = null;
-    fn();
+    waitReady();
   };
   const cleanup = () => {
     v.removeEventListener('loadeddata', onReady);
@@ -73,20 +82,37 @@ function transUpdate(real) {
   if (!trans.started) {
     if (v.__failed || v.error) {
       if (trans.cancelWait) trans.cancelWait();
-      const fn = trans.fn;
+      const t = trans;
       trans = null;
-      fn();
+      t.waitReady();
     } else if (v.readyState >= 2 && trans.tryStart) {
       trans.tryStart();
     }
     return;
   }
   const tr = CFG.trans;
-  trans.t += real;
-  if (!trans.fired && (v.currentTime >= tr.coverAt || v.ended || trans.t >= tr.coverAt + 1)) {
-    trans.fired = true;
-    trans.fn();
+  if (!trans.fired) {
+    const covered = v.currentTime >= tr.coverAt || v.ended || trans.t >= tr.coverAt + 1;
+    if (covered) {
+      if (!trans.ready) {
+        if (!v.paused && !v.ended) {
+          try { v.pause(); } catch (e) {}
+        }
+        return;
+      }
+      const t = trans;
+      t.fired = true;
+      t.fn();
+      if (trans !== t) return;
+      if (v.paused && !v.ended) {
+        try {
+          const p = v.play();
+          if (p && p.catch) p.catch(() => {});
+        } catch (e) {}
+      }
+    }
   }
+  trans.t += real;
   if (v.ended || trans.t >= tr.dur + 0.5) trans = null;
 }
 

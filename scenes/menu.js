@@ -1,3 +1,5 @@
+const RHYTHM_MENU_LABEL = '超市入口';
+
 let menuSettingsOpen = false;
 let volDrag = false;
 let themePanelOpen = false;
@@ -36,6 +38,7 @@ function menuRects() {
     noticeBtn,
     start: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 148, w: 320, h: 64 },
     testList: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 256, w: 320, h: 64 },
+    rhythm: { x: panel.x + (panel.w - 320) / 2, y: panel.y + 364, w: 320, h: 64 },
     progressText: { x: panel.x + panel.w / 2, y: panel.y + 116 },
     back: { x: notice.x + (notice.w - 320) / 2, y: notice.y + 150, w: 320, h: 64 },
     askYes: { x: notice.x + 60, y: notice.y + 150, w: 240, h: 64 },
@@ -104,7 +107,7 @@ function menuHover() {
   } else if (state.notice) {
     ptr = inRect(state.mouse, m.back);
   } else {
-    ptr = inRect(state.mouse, m.settingsBtn) || inRect(state.mouse, m.noticeBtn) || inRect(state.mouse, m.start) || inRect(state.mouse, m.testList);
+    ptr = inRect(state.mouse, m.settingsBtn) || inRect(state.mouse, m.noticeBtn) || inRect(state.mouse, m.start) || inRect(state.mouse, m.testList) || inRect(state.mouse, m.rhythm);
   }
   canvas.style.cursor = ptr ? 'pointer' : 'default';
 }
@@ -193,6 +196,7 @@ function menuClick(p) {
     const k = advKey();
     if (k) transPlay(() => enterRun(k)); else state.notice = true;
   } else if (inRect(p, m.testList)) openTestList();
+  else if (inRect(p, m.rhythm)) transPlay(() => enterRhythmGame());
 }
 
 function drawSettingsPanel(m) {
@@ -336,6 +340,7 @@ function renderMenu() {
   const pk = advKey();
   ctx.fillText(pk ? '当前进度' + INFO.tracklist[pk].name.replace(/^关卡/, '') : '你已经完成了所有关卡！', m.progressText.x, m.progressText.y);
   drawButton(m.testList, '测试关卡');
+  drawButton(m.rhythm, RHYTHM_MENU_LABEL);
   if (menuSettingsOpen) {
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
     ctx.fillRect(0, 0, CFG.W, CFG.H);
